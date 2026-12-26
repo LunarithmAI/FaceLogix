@@ -317,6 +317,7 @@ async def log_response(db: AsyncSession, log: AttendanceLog) -> AttendanceLogRes
                 OrganizationalUnit.name,
                 Shift.name,
             )
+            .select_from(User)
             .outerjoin(Device, Device.id == log.device_id)
             .outerjoin(OrganizationalUnit, OrganizationalUnit.id == log.unit_id)
             .outerjoin(Shift, Shift.id == log.shift_id)

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, NoReturn
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -35,15 +35,26 @@ async def load_unit(db: AsyncSession, org_id: UUID, unit_id: UUID) -> Organizati
     return unit
 
 
+async def reject_name_conflict(db: AsyncSession, exc: IntegrityError) -> NoReturn:
+    await db.rollback()
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"code": "UNIT_CONFLICT", "message": "A unit with this name already exists"},
+    ) from exc
+
+
+async def flush_unit(db: AsyncSession) -> None:
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await reject_name_conflict(db, exc)
+
+
 async def commit_unit(db: AsyncSession) -> None:
     try:
         await db.commit()
     except IntegrityError as exc:
-        await db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "UNIT_CONFLICT", "message": "A unit with this name already exists"},
-        ) from exc
+        await reject_name_conflict(db, exc)
 
 
 @router.get("", response_model=list[UnitResponse])
@@ -119,6 +130,8 @@ async def update_unit(
     for field, value in changes.items():
         setattr(unit, field, value)
     if renamed:
+        # Later queries would autoflush the rename outside the conflict handling.
+        await flush_unit(db)
         timezone_name = await db.scalar(select(Org.timezone).where(Org.id == unit.org_id))
         if timezone_name is None:
             raise HTTPException(status_code=404, detail="Organization not found")
