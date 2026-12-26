@@ -16,7 +16,11 @@ class DeviceSettingsData(BaseModel):
     @model_validator(mode="after")
     def validate_default_mode(self) -> "DeviceSettingsData":
         if self.allow_check_in or self.allow_check_out:
-            enabled = self.allow_check_in if self.default_mode == "check_in" else self.allow_check_out
+            enabled = (
+                self.allow_check_in
+                if self.default_mode == "check_in"
+                else self.allow_check_out
+            )
             if not enabled:
                 raise ValueError("default mode must select an enabled action")
         return self

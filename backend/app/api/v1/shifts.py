@@ -50,7 +50,10 @@ async def commit_shift(db: AsyncSession) -> None:
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "SHIFT_CONFLICT", "message": "Shift data conflicts with existing records"},
+            detail={
+                "code": "SHIFT_CONFLICT",
+                "message": "Shift data conflicts with existing records",
+            },
         ) from exc
 
 
@@ -111,7 +114,10 @@ async def update_shift(
     if in_use and _TIMING_FIELDS.intersection(changes):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "SHIFT_TIMING_IN_USE", "message": "In-use shift timing cannot be changed"},
+            detail={
+                "code": "SHIFT_TIMING_IN_USE",
+                "message": "In-use shift timing cannot be changed",
+            },
         )
     if changes.get("is_active") is False and shift.is_active:
         org = await load_org(db, current_user.org_id)
@@ -128,7 +134,10 @@ async def update_shift(
         if active_assignments:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail={"code": "SHIFT_IN_USE", "message": "Shift has active or future assignments"},
+                detail={
+                    "code": "SHIFT_IN_USE",
+                    "message": "Shift has active or future assignments",
+                },
             )
     for field, value in changes.items():
         setattr(shift, field, value)
