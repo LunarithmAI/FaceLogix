@@ -10,7 +10,6 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 export const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 30_000,
-  headers: { 'Content-Type': 'application/json' },
 });
 
 let refreshPromise: Promise<string | null> | null = null;

@@ -16,9 +16,9 @@ function transformCheckInResponse(
   } else {
     switch (response.status) {
       case 'unknown_user':
-      case 'ambiguous_face':
         status = 'not_recognized';
         break;
+      case 'ambiguous_face':
       case 'invalid_image':
       case 'spoof_detected':
       case 'multiple_faces':

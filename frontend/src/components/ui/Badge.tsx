@@ -15,11 +15,11 @@ interface BadgeProps {
 
 const variantStyles: Record<BadgeVariant, string> = {
   default: 'bg-gray-100 text-gray-700',
-  primary: 'bg-primary-100 text-primary-700',
-  success: 'bg-green-100 text-green-700',
-  warning: 'bg-yellow-100 text-yellow-700',
-  danger: 'bg-red-100 text-red-700',
-  info: 'bg-blue-100 text-blue-700',
+  primary: 'bg-primary-50 text-primary-700',
+  success: 'bg-green-50 text-green-700',
+  warning: 'bg-yellow-50 text-yellow-700',
+  danger: 'bg-red-50 text-red-700',
+  info: 'bg-primary-50 text-primary-700',
 };
 
 const dotVariantStyles: Record<BadgeVariant, string> = {
@@ -28,13 +28,13 @@ const dotVariantStyles: Record<BadgeVariant, string> = {
   success: 'bg-green-500',
   warning: 'bg-yellow-500',
   danger: 'bg-red-500',
-  info: 'bg-blue-500',
+  info: 'bg-primary-500',
 };
 
 const sizeStyles: Record<BadgeSize, string> = {
-  sm: 'px-2 py-0.5 text-xs',
-  md: 'px-2.5 py-1 text-xs',
-  lg: 'px-3 py-1 text-sm',
+  sm: 'px-1.5 py-0.5 text-xs',
+  md: 'px-2 py-0.5 text-[0.8125rem]',
+  lg: 'px-2.5 py-1 text-sm',
 };
 
 export function Badge({
@@ -47,7 +47,7 @@ export function Badge({
   return (
     <span
       className={`
-        inline-flex items-center whitespace-nowrap font-medium rounded-full
+        inline-flex items-center whitespace-nowrap rounded-md font-medium
         ${variantStyles[variant]}
         ${sizeStyles[size]}
         ${className}
@@ -68,7 +68,7 @@ export function Badge({
 export function StatusBadge({ status }: { status: 'active' | 'inactive' | 'pending' }) {
   const config = {
     active: { variant: 'success' as const, label: 'Active' },
-    inactive: { variant: 'danger' as const, label: 'Inactive' },
+    inactive: { variant: 'default' as const, label: 'Inactive' },
     pending: { variant: 'warning' as const, label: 'Pending' },
   };
 
@@ -91,13 +91,17 @@ const attendanceStatusVariants: Record<string, BadgeVariant> = {
 };
 
 export function AttendanceStatusBadge({ status }: { status: string }) {
-  return <Badge variant={attendanceStatusVariants[status] ?? 'default'}>{t(status)}</Badge>;
+  return (
+    <Badge variant={attendanceStatusVariants[status] ?? 'default'} dot>
+      {t(status)}
+    </Badge>
+  );
 }
 
 export function RoleBadge({ role }: { role: UserRole }) {
   const config: Record<UserRole, { variant: BadgeVariant; label: string }> = {
-    super_admin: { variant: 'danger', label: 'Super Admin' },
-    admin: { variant: 'danger', label: 'Admin' },
+    super_admin: { variant: 'primary', label: 'Super Admin' },
+    admin: { variant: 'primary', label: 'Admin' },
     manager: { variant: 'primary', label: 'Manager' },
     member: { variant: 'default', label: 'Member' },
   };

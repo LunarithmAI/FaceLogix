@@ -1,253 +1,234 @@
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import {
-  UserCircleIcon,
-  KeyIcon,
-  ShieldCheckIcon,
-  CalendarIcon,
-  ArrowLeftOnRectangleIcon,
-} from '@heroicons/react/24/outline';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Loading } from '@/components/ui/Loading';
+import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRightStartOnRectangleIcon } from '@heroicons/react/24/outline';
+import { addDays, startOfISOWeek } from 'date-fns';
+import { Link, useLocation } from 'react-router';
+import { OwnAttendance } from '@/components/records/OwnAttendance';
+import { PasswordDialog } from '@/components/records/PasswordDialog';
 import { Alert } from '@/components/ui/Alert';
-import { Badge, RoleBadge, StatusBadge } from '@/components/ui/Badge';
+import { Badge, RoleBadge } from '@/components/ui/Badge';
+import { BrandMark } from '@/components/ui/BrandMark';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
+import { Loading } from '@/components/ui/Loading';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ErrorState } from '@/components/ui/StateMessage';
 import { authApi } from '@/services/auth';
-import { queryKeys } from '@/lib/queryClient';
-import { formatShortDate } from '@/utils/date';
-import { translate as t } from '@/i18n';
 import { useAuthStore } from '@/stores/authStore';
+import type { UserProfile } from '@/types/auth';
+import { OPERATOR_ROLES } from '@/types/roles';
+import type { ShiftSummary } from '@/types/shift';
+import { queryKeys } from '@/lib/queryClient';
+import { formatApiDate, formatDate, formatShortDate } from '@/utils/date';
+import { formatClock, formatShiftHours, shiftWindow } from '@/utils/timeTrack';
+import { translate as t } from '@/i18n';
 
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="px-5 py-4">
+      <h2 className="text-sm text-gray-500">{title}</h2>
+      <div className="mt-1">{children}</div>
+    </section>
+  );
+}
 
-export function ProfilePage() {
+function ShiftDetails({ shift }: { shift: ShiftSummary }) {
+  const monday = startOfISOWeek(new Date());
+  const hours = shiftWindow(shift);
+  return (
+    <>
+      <p className="text-2xl font-semibold tracking-tight tabular-nums">
+        {formatShiftHours(shift)}
+      </p>
+      <p className="mt-0.5 text-gray-600">{shift.name}</p>
+      <ul className="mt-3 flex gap-1 text-sm" aria-label={t('Scheduled weekdays')}>
+        {[0, 1, 2, 3, 4, 5, 6]
+          .filter((weekday) => shift.scheduled_weekdays.includes(weekday))
+          .map((weekday) => (
+            <li
+              key={weekday}
+              className="rounded-md bg-gray-100 px-2 py-0.5 font-medium text-gray-700"
+            >
+              {formatDate(formatApiDate(addDays(monday, weekday)), 'EEEEEE')}
+            </li>
+          ))}
+      </ul>
+      <p className="mt-3 text-sm text-gray-600">
+        {t('Late after {{late}}. Leaving before {{early}} counts as early.', {
+          late: formatClock(hours.start + shift.late_grace_minutes),
+          early: formatClock(hours.end - shift.early_departure_grace_minutes),
+        })}
+      </p>
+    </>
+  );
+}
+
+function ProfileDetails({ profile }: { profile: UserProfile }) {
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
+
+  return (
+    <>
+      <Card padding="none" className="divide-y divide-border">
+        <Section title={t('Your shift')}>
+          {profile.current_shift === null ? (
+            <p className="font-medium">{t('Not assigned')}</p>
+          ) : (
+            <ShiftDetails shift={profile.current_shift} />
+          )}
+        </Section>
+        <Section title={t('Unit')}>
+          <p className="font-medium">{profile.current_unit?.name ?? t('Not assigned')}</p>
+        </Section>
+        {profile.managed_units.length > 0 && (
+          <Section title={t('Managed units')}>
+            <p className="font-medium">
+              {profile.managed_units.map((unit) => unit.name).join(', ')}
+            </p>
+          </Section>
+        )}
+        <Section title={t('Face enrollment')}>
+          {profile.enrolled_at === null ? (
+            <>
+              <Badge variant="warning" dot>
+                {t('Not enrolled')}
+              </Badge>
+              <p className="mt-2 text-sm text-gray-600">
+                {t('Kiosks cannot recognize you yet. Ask an administrator to enroll your face.')}
+              </p>
+            </>
+          ) : (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Badge variant="success" dot>
+                {t('Enrolled')}
+              </Badge>
+              <span className="text-sm text-gray-600">
+                {t('since {{date}}', { date: formatShortDate(profile.enrolled_at) })}
+              </span>
+            </p>
+          )}
+        </Section>
+        <Section title={t('Account')}>
+          <p className="break-words font-medium">{profile.email ?? t('No email set')}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600">
+            <RoleBadge role={profile.role} />
+            {!profile.is_active && <Badge>{t('Inactive')}</Badge>}
+            {t('Created {{date}}', { date: formatShortDate(profile.created_at) })}
+          </div>
+          {passwordChanged && (
+            <Alert variant="success" className="mt-4">
+              {t('Password changed')}
+            </Alert>
+          )}
+          <Button
+            type="button"
+            variant="secondary"
+            className="mt-4 w-full"
+            onClick={() => {
+              setPasswordChanged(false);
+              setIsChangingPassword(true);
+            }}
+          >
+            {t('Change password')}
+          </Button>
+        </Section>
+      </Card>
+      <PasswordDialog
+        isOpen={isChangingPassword}
+        onClose={() => setIsChangingPassword(false)}
+        onChanged={() => {
+          setIsChangingPassword(false);
+          setPasswordChanged(true);
+        }}
+      />
+    </>
+  );
+}
+
+/** Members have no admin shell, so their page brings its own bar. */
+function MemberShell({ children }: { children: ReactNode }) {
+  const role = useAuthStore((state) =>
+    state.session?.kind === 'user' ? state.session.user.role : null
+  );
+  return (
+    <div className="min-h-screen bg-surface-muted">
+      <header className="border-b border-border bg-surface">
+        <div className="mx-auto flex h-16 max-w-[96rem] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <span className="flex items-center gap-3 text-lg font-semibold tracking-tight">
+            <BrandMark />
+            FaceLogix
+          </span>
+          <div className="flex items-center gap-3">
+            {role !== null && OPERATOR_ROLES.includes(role) && (
+              <Link to="/admin" className="text-sm font-medium text-primary-700 hover:underline">
+                {t('Dashboard')}
+              </Link>
+            )}
+            <LanguageSwitcher compact />
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-[96rem] px-4 py-6 sm:px-6 lg:px-8 lg:pt-8">{children}</main>
+    </div>
+  );
+}
+
+function ProfileContent() {
   const logout = useAuthStore((state) => state.logout);
   const profileQuery = useQuery({
     queryKey: queryKeys.profile,
     queryFn: ({ signal }) => authApi.getCurrentUser(signal),
   });
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  // Password change form
-  const [showPasswordForm, setShowPasswordForm] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-
-  const passwordMutation = useMutation({
-    mutationFn: () => authApi.changePassword(currentPassword, newPassword),
-    onSuccess: () => {
-      setSuccessMessage('Password changed successfully');
-      setShowPasswordForm(false);
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-    },
-    onError: (error) => {
-      setPasswordError(error.message);
-    },
-  });
-
-  const handleChangePassword = (event: React.FormEvent) => {
-    event.preventDefault();
-    setPasswordError(null);
-
-    if (newPassword.length < 8) {
-      setPasswordError('New password must be at least 8 characters');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError('Passwords do not match');
-      return;
-    }
-
-    passwordMutation.mutate();
-  };
 
   if (profileQuery.isPending) {
+    return <Loading className="py-24" text={t('Loading profile...')} />;
+  }
+  if (profileQuery.error !== null) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <Loading size="lg" text={t('Loading profile...')} />
-      </div>
+      <Card>
+        <ErrorState
+          message={t(profileQuery.error.message)}
+          onRetry={() => void profileQuery.refetch()}
+        />
+      </Card>
     );
   }
 
-  if (profileQuery.error !== null || profileQuery.data === undefined) {
-    return (
-      <div className="p-6 text-center text-red-700" role="alert">
-        <p>{t(profileQuery.error?.message ?? 'Profile data is unavailable')}</p>
-        <Button className="mt-4" onClick={() => void profileQuery.refetch()}>
-          {t('Try again')}
-        </Button>
-      </div>
-    );
-  }
-
-  const displayProfile = profileQuery.data;
-
+  const profile = profileQuery.data;
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title={t('Your Profile')}
-        description={t('View and manage your account information')}
+        title={profile.name}
+        description={t('Your attendance and account')}
         actions={
           <Button
             type="button"
             variant="secondary"
             onClick={() => void logout()}
-            leftIcon={<ArrowLeftOnRectangleIcon className="h-5 w-5" aria-hidden="true" />}
+            leftIcon={<ArrowRightStartOnRectangleIcon className="h-5 w-5" aria-hidden="true" />}
           >
             {t('Sign out')}
           </Button>
         }
       />
-
-      {successMessage && <Alert variant="success">{t(successMessage)}</Alert>}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Profile Card */}
-        <Card className="lg:col-span-1">
-          <CardContent className="pt-6">
-            <div className="text-center">
-              <div className="mx-auto mb-4 flex h-24 w-24 items-center justify-center rounded-full bg-primary-100 ring-4 ring-primary-50">
-                <span className="text-3xl font-bold text-primary-700">
-                  {displayProfile.name?.charAt(0).toUpperCase() || 'U'}
-                </span>
-              </div>
-              <h2 className="text-xl font-semibold text-gray-900">{displayProfile.name}</h2>
-              <p className="text-gray-500 mt-1">{displayProfile.email || t('No email set')}</p>
-              <div className="mt-3">
-                <RoleBadge role={displayProfile.role} />
-              </div>
-              
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                <StatusBadge status={displayProfile.is_active ? 'active' : 'inactive'} />
-                <Badge variant={displayProfile.enrolled_at ? 'success' : 'warning'} dot>
-                  {displayProfile.enrolled_at ? t('Face Enrolled') : t('Not Enrolled')}
-                </Badge>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Details Card */}
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <UserCircleIcon className="w-5 h-5 text-gray-500" aria-hidden="true" />
-              {t('Account Details')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <dt className="block text-sm font-medium text-gray-500">{t('Full Name')}</dt>
-                  <dd className="mt-1 text-gray-900">{displayProfile.name}</dd>
-                </div>
-                <div>
-                  <dt className="block text-sm font-medium text-gray-500">{t('Email Address')}</dt>
-                  <dd className="mt-1 text-gray-900">{displayProfile.email || t('Not set')}</dd>
-                </div>
-                <div>
-                  <dt className="block text-sm font-medium text-gray-500">{t('Unit')}</dt>
-                  <dd className="mt-1 text-gray-900">{displayProfile.current_unit?.name || t('Not assigned')}</dd>
-                </div>
-                <div>
-                  <dt className="block text-sm font-medium text-gray-500">{t('Shift')}</dt>
-                  <dd className="mt-1 text-gray-900">{displayProfile.current_shift?.name || t('Not assigned')}</dd>
-                </div>
-                <div>
-                  <dt className="block text-sm font-medium text-gray-500">{t('Member Since')}</dt>
-                  <dd className="mt-1 text-gray-900 flex items-center gap-1">
-                    <CalendarIcon className="w-4 h-4 text-gray-400" aria-hidden="true" />
-                    {formatShortDate(displayProfile.created_at)}
-                  </dd>
-                </div>
-              </dl>
-
-              {displayProfile.enrolled_at && (
-                <div className="pt-4 border-t border-gray-100">
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <ShieldCheckIcon className="w-5 h-5 text-green-500" aria-hidden="true" />
-                    {t('Face enrolled on {{date}}', { date: formatShortDate(displayProfile.enrolled_at) })}
-                  </div>
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Security Card */}
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <KeyIcon className="w-5 h-5 text-gray-500" aria-hidden="true" />
-              {t('Security')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {!showPasswordForm ? (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-medium text-gray-900">{t('Password')}</p>
-                  <p className="text-sm text-gray-500">{t('Change your account password')}</p>
-                </div>
-                <Button variant="secondary" onClick={() => setShowPasswordForm(true)}>
-                  {t('Change Password')}
-                </Button>
-              </div>
-            ) : (
-              <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
-                {passwordError && <Alert>{t(passwordError)}</Alert>}
-                <Input
-                  label={t('Current Password')}
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  required
-                />
-                <Input
-                  label={t('New Password')}
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  required
-                  helperText={t('Must be at least 8 characters')}
-                />
-                <Input
-                  label={t('Confirm New Password')}
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                />
-                <div className="flex gap-3">
-                  <Button type="submit" isLoading={passwordMutation.isPending}>
-                    {t('Update Password')}
-                  </Button>
-                  <Button 
-                    type="button" 
-                    variant="secondary" 
-                    onClick={() => {
-                      setShowPasswordForm(false);
-                      setPasswordError(null);
-                      setCurrentPassword('');
-                      setNewPassword('');
-                      setConfirmPassword('');
-                    }}
-                  >
-                    {t('Cancel')}
-                  </Button>
-                </div>
-              </form>
-            )}
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <OwnAttendance userId={profile.id} shift={profile.current_shift} />
+        <ProfileDetails profile={profile} />
       </div>
     </div>
+  );
+}
+
+export function ProfilePage() {
+  const isInsideAdmin = useLocation().pathname.startsWith('/admin');
+  return isInsideAdmin ? (
+    <ProfileContent />
+  ) : (
+    <MemberShell>
+      <ProfileContent />
+    </MemberShell>
   );
 }
 

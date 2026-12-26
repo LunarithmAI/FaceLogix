@@ -17,7 +17,7 @@ export function Pagination({ page, pages, total, itemLabel, onPageChange }: Pagi
   return (
     <nav
       aria-label={t('Pagination')}
-      className="flex flex-col gap-3 border-t border-gray-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+      className="flex flex-col gap-3 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <p className="text-sm text-gray-500">
         {t('Page')} <span className="font-medium text-gray-900">{page}</span> {t('of')}{' '}

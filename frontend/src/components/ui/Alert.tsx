@@ -15,10 +15,10 @@ interface AlertProps {
 }
 
 const variantStyles: Record<AlertVariant, string> = {
-  danger: 'border-red-200 bg-red-50 text-red-700',
-  success: 'border-green-200 bg-green-50 text-green-700',
+  danger: 'border-red-200 bg-red-50 text-red-800',
+  success: 'border-green-200 bg-green-50 text-green-800',
   warning: 'border-yellow-200 bg-yellow-50 text-yellow-800',
-  info: 'border-blue-200 bg-blue-50 text-blue-700',
+  info: 'border-primary-200 bg-primary-50 text-primary-800',
 };
 
 const variantIcons: Record<AlertVariant, typeof CheckCircleIcon> = {

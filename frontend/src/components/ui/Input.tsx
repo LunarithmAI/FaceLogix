@@ -34,7 +34,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-sm font-medium text-gray-700 mb-1"
+            className="block text-sm font-medium text-gray-800 mb-1.5"
           >
             {label}
           </label>
@@ -45,12 +45,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           aria-invalid={error !== undefined}
           aria-describedby={describedBy}
           className={`
-            block min-h-11 w-full rounded-lg border bg-surface px-4 py-2
-            placeholder-gray-400 transition-colors duration-200 motion-reduce:transition-none
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-0
+            block min-h-10 w-full rounded-lg border bg-surface px-3 py-2 text-base sm:text-sm
+            placeholder-gray-500 transition-colors duration-150 pointer-coarse:min-h-11
+            focus-visible:outline-2 focus-visible:outline-offset-0
             ${error
-              ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
-              : 'border-gray-300 focus:border-primary-500 focus:ring-primary-500'
+              ? 'border-red-500 focus-visible:outline-red-500'
+              : 'border-gray-300 hover:border-gray-400'
             }
             disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed
             ${className}
@@ -58,12 +58,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           {...props}
         />
         {error && (
-          <p id={errorId} className="mt-1 text-sm text-red-600" role="alert">
+          <p id={errorId} className="mt-1.5 text-sm text-red-600" role="alert">
             {error}
           </p>
         )}
         {helperText && !error && (
-          <p id={helperId} className="mt-1 text-sm text-gray-500">
+          <p id={helperId} className="mt-1.5 text-sm text-gray-500">
             {helperText}
           </p>
         )}

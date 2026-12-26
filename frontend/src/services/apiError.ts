@@ -20,6 +20,15 @@ export class ApiClientError extends Error {
   }
 }
 
+/** FastAPI reports request validation as a list of `{ loc, msg }` issues. */
+function validationMessage(issues: unknown[]): string {
+  const first: unknown = issues[0];
+  if (typeof first === 'object' && first !== null && 'msg' in first && typeof first.msg === 'string') {
+    return first.msg.replace(/^Value error, /, '');
+  }
+  return 'Request failed';
+}
+
 export function normalizeApiError(error: unknown): ApiClientError {
   if (error instanceof ApiClientError) {
     return error;
@@ -40,6 +49,9 @@ export function normalizeApiError(error: unknown): ApiClientError {
   const payload: unknown = error.response.data;
   if (typeof payload === 'object' && payload !== null && 'detail' in payload) {
     const detail: unknown = payload.detail;
+    if (Array.isArray(detail)) {
+      return new ApiClientError(validationMessage(detail), status, 'VALIDATION_ERROR', detail);
+    }
     if (typeof detail === 'string') {
       return new ApiClientError(detail, status, 'REQUEST_FAILED');
     }

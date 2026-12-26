@@ -12,7 +12,7 @@ interface DisclosureMenuProps {
   triggerClassName?: string;
 }
 export const disclosureMenuItemClass =
-  'flex min-h-11 w-full items-center px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:bg-gray-50';
+  'flex min-h-10 w-full items-center rounded-md px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 focus-visible:bg-gray-100 focus-visible:outline-none pointer-coarse:min-h-11';
 
 export function DisclosureMenu({
   label,
@@ -117,7 +117,7 @@ export function DisclosureMenu({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
-        className={`min-h-11 min-w-11 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 ${triggerClassName}`}
+        className={`min-h-10 min-w-10 rounded-lg pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${triggerClassName}`}
         onClick={() => (isOpen ? close() : open())}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown') {
@@ -134,7 +134,7 @@ export function DisclosureMenu({
             ref={menuRef}
             id={menuId}
             role="menu"
-            className="fixed z-[70] overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
+            className="fixed z-[70] overflow-hidden rounded-xl border border-border bg-white p-1 shadow-lg"
             style={{ left: position.left, top: position.top, width }}
             onKeyDown={handleMenuKeyDown}
           >

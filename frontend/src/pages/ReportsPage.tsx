@@ -1,279 +1,250 @@
-import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import {
-  ChartBarIcon,
-  ArrowDownTrayIcon,
-  CalendarIcon,
-  UserGroupIcon,
-  ClockIcon,
-} from '@heroicons/react/24/outline';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { differenceInCalendarDays, endOfMonth, parseISO, startOfMonth, subMonths } from 'date-fns';
+import { useSearchParams } from 'react-router';
+import { AttendanceChart } from '@/components/records/AttendanceChart';
+import { DailyReport } from '@/components/records/DailyReport';
+import { DateField } from '@/components/records/DateField';
+import { ExportButton } from '@/components/records/ExportButton';
+import { UnitReport } from '@/components/records/UnitReport';
+import { formatNumber, formatShare, isApiDate, shiftDay } from '@/components/records/format';
+import { loadDailySummaries, loadUnitSummaries } from '@/components/records/reportQueries';
+import { sumDays, toColumns } from '@/components/records/reportData';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Loading } from '@/components/ui/Loading';
-import { Alert } from '@/components/ui/Alert';
+import { MetricStrip } from '@/components/ui/Metric';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { StatCard } from '@/components/ui/StatCard';
-import { reportsApi } from '@/services/reports';
+import { EmptyState, ErrorState } from '@/components/ui/StateMessage';
 import { formatApiDate, formatDisplayDate } from '@/utils/date';
 import { queryKeys } from '@/lib/queryClient';
 import { translate as t } from '@/i18n';
 
-const sectionTitleClass = 'border-b border-gray-200 px-4 py-4 text-lg font-semibold text-gray-900 sm:px-6';
-const theadClass = 'bg-gray-50 text-xs uppercase tracking-wider text-gray-500 [&_th]:font-medium';
+/** The API refuses longer ranges. */
+const MAX_REPORT_DAYS = 366;
+
+const legend = [
+  { label: 'On time', color: 'bg-green-600' },
+  { label: 'Late', color: 'bg-yellow-500' },
+  { label: 'Absent', color: 'bg-gray-200' },
+];
 
 export function ReportsPage() {
-  const [draftRange, setDraftRange] = useState(() => {
-    const fromDate = new Date();
-    fromDate.setDate(fromDate.getDate() - 30);
-    return {
-      from_date: formatApiDate(fromDate),
-      to_date: formatApiDate(new Date()),
-    };
-  });
-  const [appliedRange, setAppliedRange] = useState(draftRange);
-  const reportsQuery = useQuery({
-    queryKey: queryKeys.reports(appliedRange),
-    queryFn: async ({ signal }) => {
-      const [dailySummaries, weeklyTrend, unitSummary] = await Promise.all([
-        reportsApi.getDailySummaries(
-          appliedRange.from_date,
-          appliedRange.to_date,
-          signal
-        ),
-        reportsApi.getWeeklyTrend(signal),
-        reportsApi.getUnitSummary(
-          appliedRange.from_date,
-          appliedRange.to_date,
-          signal
-        ),
-      ]);
-      return { dailySummaries, weeklyTrend, unitSummary };
+  const [params, setParams] = useSearchParams();
+  const now = new Date();
+  const today = formatApiDate(now);
+  const lastMonth = subMonths(now, 1);
+  const presets = [
+    { label: '7 days', from: shiftDay(today, -6), to: today },
+    { label: '30 days', from: shiftDay(today, -29), to: today },
+    { label: '90 days', from: shiftDay(today, -89), to: today },
+    { label: 'This month', from: formatApiDate(startOfMonth(now)), to: today },
+    {
+      label: 'Last month',
+      from: formatApiDate(startOfMonth(lastMonth)),
+      to: formatApiDate(endOfMonth(lastMonth)),
     },
+  ];
+
+  const fromParam = params.get('from');
+  const toParam = params.get('to');
+  const range = {
+    from_date: isApiDate(fromParam) ? fromParam : presets[1].from,
+    to_date: isApiDate(toParam) ? toParam : today,
+  };
+  const setRange = (from: string, to: string) => setParams({ from, to }, { replace: true });
+
+  const span = differenceInCalendarDays(parseISO(range.to_date), parseISO(range.from_date)) + 1;
+  const rangeError =
+    span < 1
+      ? t('Choose a date on or after the start date')
+      : span > MAX_REPORT_DAYS
+        ? t('Choose a period of {{count}} days or less', { count: MAX_REPORT_DAYS })
+        : undefined;
+
+  // The daily figures come first; the unit summary follows without holding them back.
+  const dailyQuery = useQuery({
+    queryKey: queryKeys.reports({ ...range, by: 'day' }),
+    queryFn: ({ signal }) => loadDailySummaries(range.from_date, range.to_date, signal),
+    placeholderData: keepPreviousData,
+    enabled: rangeError === undefined,
   });
-  const exportMutation = useMutation({
-    mutationFn: () =>
-      reportsApi.exportReport({
-        ...appliedRange,
-        format: 'csv',
-      }),
-    onSuccess: (blob) => {
-      const url = window.URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `attendance_report_${appliedRange.from_date}_${appliedRange.to_date}.csv`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.URL.revokeObjectURL(url);
-    },
+  const unitQuery = useQuery({
+    queryKey: queryKeys.reports({ ...range, by: 'unit' }),
+    queryFn: ({ signal }) => loadUnitSummaries(range.from_date, range.to_date, signal),
+    placeholderData: keepPreviousData,
+    enabled: rangeError === undefined && dailyQuery.isSuccess && !dailyQuery.isPlaceholderData,
   });
-  const {
-    dailySummaries = [],
-    weeklyTrend = [],
-    unitSummary = [],
-  } = reportsQuery.data ?? {};
 
-  // Calculate summary stats
-  const totalCheckIns = dailySummaries.reduce((sum, day) => sum + day.check_ins, 0);
-  const totalCheckOuts = dailySummaries.reduce((sum, day) => sum + day.check_outs, 0);
-  const avgOnTime = dailySummaries.length > 0
-    ? Math.round(dailySummaries.reduce((sum, day) => sum + day.on_time_percentage, 0) / dailySummaries.length)
-    : 0;
-
-  if (reportsQuery.isPending) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loading size="lg" text={t('Loading reports...')} />
-      </div>
-    );
-  }
-
-  if (reportsQuery.error !== null) {
-    return (
-      <div className="p-6 text-center text-red-700" role="alert">
-        <p>{t(reportsQuery.error.message)}</p>
-        <Button className="mt-4" onClick={() => void reportsQuery.refetch()}>
-          {t('Try again')}
-        </Button>
-      </div>
-    );
-  }
+  const days = dailyQuery.data ?? [];
+  const totals = sumDays(days);
+  const { columns, isWeekly } = toColumns(days);
+  const absentToday = days.find((day) => day.date === today)?.absent ?? 0;
+  const dim = (isStale: boolean) => (isStale ? 'opacity-50 transition-opacity delay-150' : '');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title={t('Reports')}
-        description={t('Attendance analytics and export')}
+        description={`${formatDisplayDate(range.from_date)} – ${formatDisplayDate(range.to_date)}`}
         actions={
-          <Button
-            onClick={() => exportMutation.mutate()}
-            isLoading={exportMutation.isPending}
-            leftIcon={<ArrowDownTrayIcon className="h-5 w-5" aria-hidden="true" />}
-          >
-            {t('Export')}
-          </Button>
+          <ExportButton
+            fromDate={range.from_date}
+            toDate={range.to_date}
+            filePrefix="attendance_report"
+            variant="primary"
+            disabled={rangeError !== undefined}
+          />
         }
       />
 
-      {exportMutation.error !== null && <Alert>{t(exportMutation.error.message)}</Alert>}
-
-      <Card>
-        <h2 className="mb-4 text-lg font-semibold text-gray-900">{t('Generate Report')}</h2>
-        <form
-          className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[1fr_1fr_auto]"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setAppliedRange(draftRange);
-          }}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+        <div
+          role="group"
+          aria-label={t('Period')}
+          className="flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-1"
         >
-          <Input
-            label={t('Start Date')}
-            type="date"
-            value={draftRange.from_date}
-            onChange={(event) =>
-              setDraftRange({ ...draftRange, from_date: event.target.value })
-            }
+          {presets.map((preset) => {
+            const isSelected = preset.from === range.from_date && preset.to === range.to_date;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setRange(preset.from, preset.to)}
+                className={`min-h-7.5 whitespace-nowrap rounded-md px-3 text-sm font-medium pointer-coarse:min-h-11 ${
+                  isSelected
+                    ? 'bg-primary-50 text-primary-800'
+                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                }`}
+              >
+                {t(preset.label)}
+              </button>
+            );
+          })}
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:w-96">
+          <DateField
+            aria-label={t('Start Date')}
+            value={range.from_date}
+            onCommit={(from) => setRange(from, range.to_date)}
           />
-          <Input
-            label={t('End Date')}
-            type="date"
-            value={draftRange.to_date}
-            onChange={(event) =>
-              setDraftRange({ ...draftRange, to_date: event.target.value })
-            }
+          <DateField
+            aria-label={t('End Date')}
+            value={range.to_date}
+            onCommit={(to) => setRange(range.from_date, to)}
+            error={rangeError}
           />
-          <Button type="submit" variant="secondary" isLoading={reportsQuery.isFetching}>
-            {t('Refresh')}
-          </Button>
-        </form>
-        <p className="mt-3 text-sm text-gray-500">{t('Export format: CSV')}</p>
-      </Card>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={t('Days Analyzed')} value={dailySummaries.length} icon={CalendarIcon} tone="neutral" />
-        <StatCard label={t('Total Check-Ins')} value={totalCheckIns} icon={UserGroupIcon} tone="success" />
-        <StatCard label={t('Total Check-Outs')} value={totalCheckOuts} icon={ChartBarIcon} />
-        <StatCard
-          label={t('Avg On-Time Rate')}
-          value={`${avgOnTime}%`}
-          icon={ClockIcon}
-          tone={avgOnTime >= 80 ? 'success' : 'warning'}
-        />
+        </div>
       </div>
 
-      <Card padding="none" className="overflow-hidden">
-        <h2 className={sectionTitleClass}>{t('Weekly Attendance Trend')}</h2>
-        {weeklyTrend.length === 0 ? (
-          <p className="py-10 text-center text-gray-500">{t('No trend data available')}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className={theadClass}>
-                <tr>
-                  <th className="px-6 py-3 text-left">{t('Date')}</th>
-                  <th className="px-6 py-3 text-right">{t('Check-Ins')}</th>
-                  <th className="px-6 py-3 text-right">{t('Check-Outs')}</th>
-                  <th className="px-6 py-3 text-right">{t('Trend')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 tabular-nums">
-                {weeklyTrend.map((day, index) => {
-                  const prevDay = weeklyTrend[index - 1];
-                  const trend = prevDay
-                    ? day.check_ins - prevDay.check_ins
-                    : 0;
-                  return (
-                    <tr key={day.date} className="hover:bg-gray-50">
-                      <td className="px-6 py-3 text-gray-900">{formatDisplayDate(day.date)}</td>
-                      <td className="px-6 py-3 text-right text-gray-900">{day.check_ins}</td>
-                      <td className="px-6 py-3 text-right text-gray-900">{day.check_outs}</td>
-                      <td className="px-6 py-3 text-right">
-                        <span className={`font-medium ${
-                          trend > 0 ? 'text-green-700' : trend < 0 ? 'text-red-700' : 'text-gray-400'
-                        }`}>
-                          {trend > 0 ? `+${trend}` : trend === 0 ? '–' : trend}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+      {rangeError !== undefined ? (
+        <Card>
+          <EmptyState title={rangeError} />
+        </Card>
+      ) : dailyQuery.error !== null ? (
+        <Card>
+          <ErrorState
+            message={t(dailyQuery.error.message)}
+            onRetry={() => void dailyQuery.refetch()}
+          />
+        </Card>
+      ) : dailyQuery.data === undefined ? (
+        <Loading className="py-24" text={t('Loading reports...')} />
+      ) : totals.scheduled === 0 ? (
+        <Card>
+          <EmptyState
+            title={t('No one was scheduled in this period')}
+            description={t('Reports count shifts assigned to people and units. Choose another period.')}
+          />
+        </Card>
+      ) : (
+        <div
+          aria-busy={dailyQuery.isPlaceholderData}
+          className={`space-y-5 ${dim(dailyQuery.isPlaceholderData)}`}
+        >
+          <MetricStrip
+            className="max-lg:[&>:last-child]:col-span-2"
+            items={[
+              {
+                label: t('Attendance rate'),
+                value: formatShare(totals.checkIns, totals.scheduled),
+                hint: t('{{part}} of {{whole}} scheduled shifts', {
+                  part: formatNumber(totals.checkIns),
+                  whole: formatNumber(totals.scheduled),
+                }),
+              },
+              {
+                label: t('On time'),
+                value: formatShare(totals.onTime, totals.checkIns),
+                hint: t('{{part}} of {{whole}} check-ins', {
+                  part: formatNumber(totals.onTime),
+                  whole: formatNumber(totals.checkIns),
+                }),
+              },
+              {
+                label: t('Late Arrivals'),
+                value: formatNumber(totals.late),
+                hint: t('{{share}} of check-ins', {
+                  share: formatShare(totals.late, totals.checkIns),
+                }),
+              },
+              {
+                label: t('Absences'),
+                value: formatNumber(totals.absent),
+                hint:
+                  absentToday > 0
+                    ? t('Includes {{count}} not checked in yet today', { count: absentToday })
+                    : t('{{share}} of scheduled shifts', {
+                        share: formatShare(totals.absent, totals.scheduled),
+                      }),
+              },
+              {
+                label: t('Check-Outs'),
+                value: formatNumber(totals.checkOuts),
+                hint: t('{{count}} check-ins without one', {
+                  count: Math.max(0, totals.checkIns - totals.checkOuts),
+                }),
+              },
+            ]}
+          />
 
-      <Card padding="none" className="overflow-hidden">
-        <h2 className={sectionTitleClass}>{t('Unit Attendance Summary')}</h2>
-        {unitSummary.length === 0 ? (
-          <p className="py-10 text-center text-gray-500">{t('No unit data available')}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className={theadClass}>
-                <tr>
-                  <th className="px-6 py-3 text-left">{t('Unit')}</th>
-                  <th className="px-6 py-3 text-right">{t('Scheduled')}</th>
-                  <th className="px-6 py-3 text-right">{t('Present')}</th>
-                  <th className="px-6 py-3 text-right">{t('Absent')}</th>
-                  <th className="px-6 py-3 text-right">{t('Rate')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 tabular-nums">
-                {unitSummary.map((summary) => (
-                  <tr key={summary.unit.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-3 font-medium text-gray-900">{summary.unit.name}</td>
-                    <td className="px-6 py-3 text-right text-gray-700">{summary.scheduled_person_days}</td>
-                    <td className="px-6 py-3 text-right font-medium text-green-700">{summary.present_person_days}</td>
-                    <td className="px-6 py-3 text-right font-medium text-red-700">{summary.absent_person_days}</td>
-                    <td className="px-6 py-3 text-right font-semibold text-gray-900">{Math.round(summary.attendance_rate)}%</td>
-                  </tr>
+          <Card padding="none">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-border px-5 py-4">
+              <h2 className="font-semibold">
+                {isWeekly ? t('Shifts attended per week') : t('Shifts attended per day')}
+              </h2>
+              <ul className="flex flex-wrap gap-x-4 text-sm text-gray-600">
+                {legend.map((item) => (
+                  <li key={item.label} className="flex items-center gap-1.5">
+                    <span className={`h-2.5 w-2.5 rounded-sm ${item.color}`} aria-hidden="true" />
+                    {t(item.label)}
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      <Card padding="none" className="overflow-hidden">
-        <h2 className={sectionTitleClass}>{t('Daily Breakdown')}</h2>
-        {dailySummaries.length === 0 ? (
-          <p className="py-10 text-center text-gray-500">{t('No data available for selected period')}</p>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className={theadClass}>
-                  <tr>
-                    <th className="px-6 py-3 text-left">{t('Date')}</th>
-                    <th className="px-6 py-3 text-right">{t('Check-Ins')}</th>
-                    <th className="px-6 py-3 text-right">{t('Check-Outs')}</th>
-                    <th className="px-6 py-3 text-right">{t('On-Time')}</th>
-                    <th className="px-6 py-3 text-right">{t('Late')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 tabular-nums">
-                  {dailySummaries.slice(0, 14).map((day) => (
-                    <tr key={day.date} className="hover:bg-gray-50">
-                      <td className="px-6 py-3 text-gray-900">{formatDisplayDate(day.date)}</td>
-                      <td className="px-6 py-3 text-right text-gray-900">{day.check_ins}</td>
-                      <td className="px-6 py-3 text-right text-gray-900">{day.check_outs}</td>
-                      <td className="px-6 py-3 text-right text-green-700">{day.on_time}</td>
-                      <td className="px-6 py-3 text-right text-yellow-700">{day.late}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              </ul>
             </div>
-            {dailySummaries.length > 14 && (
-              <p className="border-t border-gray-200 px-6 py-3 text-center text-sm text-gray-500">
-                {t('Showing first 14 days. Export for full data.')}
-              </p>
+            <AttendanceChart columns={columns} isWeekly={isWeekly} today={today} />
+          </Card>
+
+          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+            <DailyReport days={days} />
+            {unitQuery.error !== null ? (
+              <Card>
+                <ErrorState
+                  message={t(unitQuery.error.message)}
+                  onRetry={() => void unitQuery.refetch()}
+                />
+              </Card>
+            ) : unitQuery.data === undefined ? (
+              <Card>
+                <Loading className="py-16" text={t('Loading units...')} />
+              </Card>
+            ) : (
+              <div className={dim(unitQuery.isPlaceholderData)}>
+                <UnitReport units={unitQuery.data} />
+              </div>
             )}
-          </>
-        )}
-      </Card>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

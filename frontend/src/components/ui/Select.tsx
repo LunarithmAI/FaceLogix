@@ -34,7 +34,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={selectId} className="mb-1 block text-sm font-medium text-gray-700">
+          <label htmlFor={selectId} className="mb-1.5 block text-sm font-medium text-gray-800">
             {label}
           </label>
         )}
@@ -45,12 +45,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             aria-invalid={error !== undefined}
             aria-describedby={describedBy}
             className={`
-              block min-h-11 w-full appearance-none rounded-lg border bg-surface py-2 pl-4 pr-10
-              transition-colors duration-200 motion-reduce:transition-none
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-0
+              block min-h-10 w-full appearance-none rounded-lg border bg-surface py-2 pl-3 pr-10 text-base sm:text-sm
+              transition-colors duration-150 pointer-coarse:min-h-11
+            focus-visible:outline-2 focus-visible:outline-offset-0
               ${error
-                ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
-                : 'border-gray-300 focus:border-primary-500 focus:ring-primary-500'
+                ? 'border-red-500 focus-visible:outline-red-500'
+                : 'border-gray-300 hover:border-gray-400'
               }
               disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500
               ${className}
@@ -60,17 +60,17 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             {children}
           </select>
           <ChevronDownIcon
-            className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400"
+            className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500"
             aria-hidden="true"
           />
         </div>
         {error && (
-          <p id={errorId} className="mt-1 text-sm text-red-600" role="alert">
+          <p id={errorId} className="mt-1.5 text-sm text-red-600" role="alert">
             {error}
           </p>
         )}
         {helperText && !error && (
-          <p id={helperId} className="mt-1 text-sm text-gray-500">
+          <p id={helperId} className="mt-1.5 text-sm text-gray-500">
             {helperText}
           </p>
         )}

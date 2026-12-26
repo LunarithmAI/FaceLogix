@@ -44,9 +44,13 @@ export function Modal({
     if (isOpen && !dialog.open) {
       previousFocusRef.current = document.activeElement as HTMLElement | null;
       dialog.showModal();
-      const firstFocusTarget = dialog.querySelector<HTMLElement>(
-        '[autofocus], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
+      const firstFocusTarget =
+        dialog.querySelector<HTMLElement>(
+          '[autofocus], input:not([disabled]):not([type="file"]), select:not([disabled]), textarea:not([disabled])'
+        ) ??
+        dialog.querySelector<HTMLElement>(
+          'button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
       firstFocusTarget?.focus();
     } else if (!isOpen && dialog.open) {
       dialog.close();
@@ -73,7 +77,7 @@ export function Modal({
       ref={dialogRef}
       aria-labelledby={title === undefined ? undefined : titleId}
       aria-describedby={description === undefined ? undefined : descriptionId}
-      className="m-auto max-h-none w-full max-w-none bg-transparent p-4 backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+      className="m-auto max-h-none w-full max-w-none bg-transparent p-4 backdrop:bg-gray-950/50"
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -87,11 +91,11 @@ export function Modal({
       onClick={handleOutsideClick}
     >
       <div
-        className={`mx-auto flex max-h-[calc(100dvh-2rem)] w-full ${sizeStyles[size]} flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl`}
+        className={`mx-auto flex max-h-[calc(100dvh-2rem)] w-full ${sizeStyles[size]} flex-col overflow-hidden rounded-2xl bg-white shadow-2xl`}
         onClick={(event) => event.stopPropagation()}
       >
         {(title !== undefined || showCloseButton) && (
-          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-4 py-4 sm:px-6">
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-4 py-4 sm:px-6">
             <div>
               {title !== undefined && (
                 <h2 id={titleId} className="text-lg font-semibold text-gray-900">
@@ -132,7 +136,7 @@ interface ModalFooterProps {
 export function ModalFooter({ children, className = '' }: ModalFooterProps) {
   return (
     <div
-      className={`-mx-4 -mb-4 mt-4 flex flex-col-reverse gap-3 border-t border-gray-100 px-4 py-4 sm:-mx-6 sm:flex-row sm:items-center sm:justify-end sm:px-6 ${className}`}
+      className={`-mx-4 -mb-4 mt-4 flex flex-col-reverse gap-3 border-t border-border px-4 py-4 sm:-mx-6 sm:flex-row sm:items-center sm:justify-end sm:px-6 ${className}`}
     >
       {children}
     </div>
@@ -173,7 +177,7 @@ export function ConfirmModal({
           variant={variant}
           onClick={onConfirm}
           isLoading={isLoading}
-          loadingText={variant === 'danger' ? t('Deleting') : t('Working')}
+          loadingText={t('Working')}
         >
           {confirmText}
         </Button>

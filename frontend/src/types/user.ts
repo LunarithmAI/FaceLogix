@@ -29,11 +29,11 @@ export interface CreateUserRequest {
 }
 
 export interface UpdateUserRequest {
-  email?: string;
+  email?: string | null;
   name?: string;
   role?: UserRole;
   is_active?: boolean;
-  external_id?: string;
+  external_id?: string | null;
 }
 
 export interface UserListParams {
