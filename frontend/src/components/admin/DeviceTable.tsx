@@ -1,18 +1,20 @@
 import {
+  ClipboardDocumentIcon,
   EllipsisVerticalIcon,
   KeyIcon,
   PencilIcon,
-  SignalIcon,
-  SignalSlashIcon,
-  TrashIcon,
+  PlayIcon,
+  StopIcon,
 } from '@heroicons/react/24/outline';
-import type { Device } from '@/types/device';
-import { Badge, StatusBadge } from '@/components/ui/Badge';
-import { formatSmartDate } from '@/utils/date';
-import {
-  DisclosureMenu,
-  disclosureMenuItemClass,
-} from '@/components/ui/DisclosureMenu';
+import type { ComponentType, SVGProps } from 'react';
+import { getDeviceHealth } from '@/components/system/deviceHealth';
+import type { DeviceHealth } from '@/components/system/deviceHealth';
+import { StatusDot } from '@/components/system/StatusDot';
+import type { StatusTone } from '@/components/system/StatusDot';
+import { DisclosureMenu, disclosureMenuItemClass } from '@/components/ui/DisclosureMenu';
+import { Table, TableBody, TableHead, Td, Th, Tr } from '@/components/ui/Table';
+import type { Device, DeviceSettings } from '@/types/device';
+import { formatRelative, formatShortDate, formatSmartDate } from '@/utils/date';
 import { translate as t } from '@/i18n';
 
 const DEVICE_TYPE_LABELS = {
@@ -22,187 +24,128 @@ const DEVICE_TYPE_LABELS = {
   web: 'Web',
 } as const;
 
+const HEALTH_LABELS: Record<DeviceHealth, { label: string; tone: StatusTone }> = {
+  online: { label: 'Online', tone: 'success' },
+  silent: { label: 'Not responding', tone: 'warning' },
+  offline: { label: 'Offline', tone: 'danger' },
+  never: { label: 'Never connected', tone: 'neutral' },
+  deactivated: { label: 'Deactivated', tone: 'neutral' },
+};
+
+function AllowedActions({ settings }: { settings: DeviceSettings }) {
+  if (settings.allow_check_in && settings.allow_check_out) return t('Check-in and check-out');
+  if (settings.allow_check_in) return t('Check-in only');
+  if (settings.allow_check_out) return t('Check-out only');
+  return <span className="font-medium text-yellow-700">{t('Nothing allowed')}</span>;
+}
+
 interface DeviceTableProps {
   devices: Device[];
-  isLoading?: boolean;
-  onEdit?: (device: Device) => void;
-  onDelete?: (device: Device) => void;
-  onToggleStatus?: (device: Device) => void;
-  onRegenerateSecret?: (device: Device) => void;
+  /** When the list was fetched; status is judged against it. */
+  now: number;
+  onEdit: (device: Device) => void;
+  onCopyId: (device: Device) => void;
+  onToggleStatus: (device: Device) => void;
+  onRegenerateSecret: (device: Device) => void;
 }
 
 export function DeviceTable({
   devices,
-  isLoading = false,
+  now,
   onEdit,
-  onDelete,
+  onCopyId,
   onToggleStatus,
   onRegenerateSecret,
 }: DeviceTableProps) {
-
-
-  if (isLoading) {
-    return (
-      <div className="animate-pulse space-y-3">
-        {Array.from({ length: 5 }, (_, index) => (
-          <div key={index} className="h-16 bg-gray-100 rounded-lg" />
-        ))}
-      </div>
-    );
-  }
-
-  if (devices.length === 0) {
-    return (
-      <div className="text-center py-12 text-gray-500">
-        <p>{t('No devices found')}</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" role="region" aria-label={t('Devices table')} tabIndex={0}>
-      <table className="min-w-full divide-y divide-gray-200">
-        <thead className="bg-gray-50">
-          <tr>
-            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              {t('Device')}
-            </th>
-            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              {t('Type')}
-            </th>
-            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              {t('Status')}
-            </th>
-            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              {t('Location')}
-            </th>
-            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              {t('Last Active')}
-            </th>
-            <th className="relative px-6 py-3">
-              <span className="sr-only">{t('Actions')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="bg-white divide-y divide-gray-200">
-          {devices.map((device) => (
-            <tr key={device.id} className="hover:bg-gray-50">
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="flex items-center">
-                  <div
-                    className={`w-10 h-10 flex-shrink-0 rounded-lg flex items-center justify-center ${
-                      device.is_active ? 'bg-green-100' : 'bg-gray-100'
-                    }`}
-                  >
-                    {device.is_active ? (
-                      <SignalIcon className="w-5 h-5 text-green-600" />
-                    ) : (
-                      <SignalSlashIcon className="w-5 h-5 text-gray-400" />
-                    )}
-                  </div>
-                  <div className="ml-4">
-                    <div className="text-sm font-medium text-gray-900">
-                      {device.name}
-                    </div>
-                    <div className="text-xs text-gray-500 font-mono">
-                      {device.id.slice(0, 8)}...
-                    </div>
-                  </div>
-                </div>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <Badge variant="default">{t(DEVICE_TYPE_LABELS[device.device_type])}</Badge>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <StatusBadge status={device.is_active ? 'active' : 'inactive'} />
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                {device.location || '-'}
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                {device.last_seen_at
-                  ? formatSmartDate(device.last_seen_at)
-                  : t('Never')}
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+    <Table label={t('Devices table')}>
+      <TableHead>
+        <Th>{t('Device')}</Th>
+        <Th>{t('Status')}</Th>
+        <Th>{t('Last seen')}</Th>
+        <Th>{t('Location')}</Th>
+        <Th>{t('Type')}</Th>
+        <Th>{t('Allowed actions')}</Th>
+        {/* relative: keeps the hidden label inside the scroll region instead of widening the page */}
+        <Th className="relative">
+          <span className="sr-only">{t('Actions')}</span>
+        </Th>
+      </TableHead>
+      <TableBody>
+        {devices.map((device) => {
+          const health = HEALTH_LABELS[getDeviceHealth(device, now)];
+          const menuItems: {
+            label: string;
+            icon: ComponentType<SVGProps<SVGSVGElement>>;
+            onSelect: (device: Device) => void;
+          }[] = [
+            { label: t('Edit'), icon: PencilIcon, onSelect: onEdit },
+            { label: t('Copy device ID'), icon: ClipboardDocumentIcon, onSelect: onCopyId },
+            { label: t('Regenerate secret'), icon: KeyIcon, onSelect: onRegenerateSecret },
+            device.is_active
+              ? { label: t('Deactivate'), icon: StopIcon, onSelect: onToggleStatus }
+              : { label: t('Activate'), icon: PlayIcon, onSelect: onToggleStatus },
+          ];
+
+          return (
+            <Tr key={device.id}>
+              <Td className="min-w-44 font-medium text-gray-900">{device.name}</Td>
+              <Td>
+                <StatusDot tone={health.tone}>{t(health.label)}</StatusDot>
+              </Td>
+              <Td className="whitespace-nowrap">
+                {device.last_seen_at === null ? (
+                  <>
+                    <p className="text-gray-900">{t('Never')}</p>
+                    <p className="text-gray-500">
+                      {t('Added {{date}}', { date: formatShortDate(device.created_at) })}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-gray-900">{formatRelative(device.last_seen_at)}</p>
+                    <p className="text-gray-500">
+                      <time dateTime={device.last_seen_at}>{formatSmartDate(device.last_seen_at)}</time>
+                    </p>
+                  </>
+                )}
+              </Td>
+              <Td className="min-w-40">{device.location || '–'}</Td>
+              <Td className="whitespace-nowrap">{t(DEVICE_TYPE_LABELS[device.device_type])}</Td>
+              <Td className="whitespace-nowrap">
+                <AllowedActions settings={device.settings} />
+              </Td>
+              <Td align="right" className="w-px py-1.5">
                 <DisclosureMenu
                   label={t('Actions for {{name}}', { name: device.name })}
-                  trigger={
-                    <EllipsisVerticalIcon
-                      className="mx-auto h-5 w-5 text-gray-500"
-                      aria-hidden="true"
-                    />
-                  }
+                  width={224}
+                  triggerClassName="align-middle text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+                  trigger={<EllipsisVerticalIcon className="mx-auto h-5 w-5" aria-hidden="true" />}
                 >
-                  {(close) => (
-                    <>
+                  {(close) =>
+                    menuItems.map((item) => (
                       <button
+                        key={item.label}
                         type="button"
                         role="menuitem"
                         onClick={() => {
                           close();
-                          onEdit?.(device);
+                          item.onSelect(device);
                         }}
                         className={disclosureMenuItemClass}
                       >
-                        <PencilIcon className="mr-3 h-4 w-4" aria-hidden="true" />
-                        {t('Edit')}
+                        <item.icon className="mr-3 h-4 w-4 text-gray-500" aria-hidden="true" />
+                        {item.label}
                       </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          close();
-                          onRegenerateSecret?.(device);
-                        }}
-                        className={disclosureMenuItemClass}
-                      >
-                        <KeyIcon className="mr-3 h-4 w-4" aria-hidden="true" />
-                        {t('Regenerate secret')}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          close();
-                          onToggleStatus?.(device);
-                        }}
-                        className={disclosureMenuItemClass}
-                      >
-                        {device.is_active ? (
-                          <>
-                            <SignalSlashIcon className="mr-3 h-4 w-4" aria-hidden="true" />
-                            {t('Deactivate')}
-                          </>
-                        ) : (
-                          <>
-                            <SignalIcon className="mr-3 h-4 w-4" aria-hidden="true" />
-                            {t('Activate')}
-                          </>
-                        )}
-                      </button>
-                      <div className="my-1 border-t border-gray-100" />
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          close();
-                          onDelete?.(device);
-                        }}
-                        className={`${disclosureMenuItemClass} text-red-600 hover:bg-red-50 focus-visible:bg-red-50`}
-                      >
-                        <TrashIcon className="mr-3 h-4 w-4" aria-hidden="true" />
-                        {t('Delete')}
-                      </button>
-                    </>
-                  )}
+                    ))
+                  }
                 </DisclosureMenu>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+              </Td>
+            </Tr>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }
 

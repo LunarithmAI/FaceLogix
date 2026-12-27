@@ -1,29 +1,72 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeftOnRectangleIcon,
   ArrowPathIcon,
-  ArrowRightOnRectangleIcon,
-} from '@heroicons/react/24/solid';
-import { StatusMessage } from '@/components/attendance/StatusMessage';
+  ArrowRightEndOnRectangleIcon,
+  ArrowRightStartOnRectangleIcon,
+} from '@heroicons/react/24/outline';
+import { StatusMessage, StatusPanel } from '@/components/attendance/StatusMessage';
 import { CameraView } from '@/components/camera/CameraView';
 import type { CameraViewHandle } from '@/components/camera/CameraView';
-import { Button } from '@/components/ui/Button';
+import { BrandMark } from '@/components/ui/BrandMark';
+import { Clock } from '@/components/ui/Clock';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
+import { ConfirmModal } from '@/components/ui/Modal';
 import { useCheckIn } from '@/hooks/useCheckIn';
 import { devicesApi } from '@/services/devices';
 import { useAuthStore } from '@/stores/authStore';
 import type { CheckType } from '@/types/attendance';
 import { translate as t } from '@/i18n';
 
+const SUCCESS_DISPLAY_MS = 5_000;
+const FAILURE_DISPLAY_MS = 9_000;
+
+const actionIcons: Record<CheckType, typeof ArrowRightEndOnRectangleIcon> = {
+  check_in: ArrowRightEndOnRectangleIcon,
+  check_out: ArrowRightStartOnRectangleIcon,
+};
+
+interface KioskActionProps {
+  type: CheckType;
+  label: string;
+  isPrimary: boolean;
+  isPending: boolean;
+  disabled: boolean;
+  onPress: (type: CheckType) => void;
+}
+
+/** One tap takes the picture and records that action, so there is no mode to get wrong. */
+function KioskAction({ type, label, isPrimary, isPending, disabled, onPress }: KioskActionProps) {
+  const Icon = isPending ? ArrowPathIcon : actionIcons[type];
+  return (
+    <button
+      type="button"
+      onClick={() => onPress(type)}
+      disabled={disabled}
+      aria-busy={isPending}
+      className={`flex min-w-0 flex-1 touch-manipulation select-none flex-col items-center justify-center gap-[1vh] rounded-2xl px-3 py-[3vh] text-2xl font-semibold leading-tight transition-colors duration-150 sm:text-4xl [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:gap-3 [@media(max-height:500px)]:text-xl ${
+        isPrimary
+          ? 'bg-primary-600 text-white hover:bg-primary-700 active:bg-primary-800'
+          : 'bg-white text-gray-950 hover:bg-gray-100 active:bg-gray-200'
+      } ${disabled && !isPending ? 'opacity-40' : ''}`}
+    >
+      <Icon
+        className={`size-9 shrink-0 sm:size-14 [@media(max-height:500px)]:size-7 ${isPending ? 'animate-spin motion-reduce:animate-none' : ''}`}
+        aria-hidden="true"
+      />
+      {isPending ? t('Checking') : label}
+    </button>
+  );
+}
+
 export function CheckInPage() {
   const session = useAuthStore((state) => state.session);
   const logout = useAuthStore((state) => state.logout);
   const device = session?.kind === 'device' ? session.device : null;
   const [settings, setSettings] = useState(device?.settings ?? null);
-  const [mode, setMode] = useState<CheckType>(device?.settings.default_mode ?? 'check_in');
+  const [pendingType, setPendingType] = useState<CheckType>('check_in');
   const [captureError, setCaptureError] = useState<string | null>(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const cameraRef = useRef<CameraViewHandle>(null);
-  const resetTimerRef = useRef<number | null>(null);
   const { checkIn, checkOut, isLoading, result, error, reset } = useCheckIn();
   const resetRef = useRef(reset);
 
@@ -33,142 +76,134 @@ export function CheckInPage() {
 
   useEffect(() => {
     const heartbeat = async () => {
-      const latest = await devicesApi.heartbeat();
-      setSettings(latest);
-      setMode((current) => {
-        const enabled = current === 'check_in' ? latest.allow_check_in : latest.allow_check_out;
-        return enabled ? current : latest.default_mode;
-      });
+      setSettings(await devicesApi.heartbeat());
     };
     void heartbeat().catch(() => undefined);
     const interval = window.setInterval(() => void heartbeat().catch(() => undefined), 60_000);
     return () => window.clearInterval(interval);
   }, []);
 
+  // Whatever happened to the last person must not greet the next one.
   useEffect(() => {
-    if (result === null) return;
-    resetTimerRef.current = window.setTimeout(() => resetRef.current(), 5_000);
-    return () => {
-      if (resetTimerRef.current !== null) {
-        window.clearTimeout(resetTimerRef.current);
-        resetTimerRef.current = null;
-      }
-    };
-  }, [result]);
+    if (result === null && error === null && captureError === null) return;
+    const timer = window.setTimeout(
+      () => {
+        setCaptureError(null);
+        resetRef.current();
+      },
+      result?.status === 'success' ? SUCCESS_DISPLAY_MS : FAILURE_DISPLAY_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [result, error, captureError]);
 
-  const handleReset = () => {
-    if (resetTimerRef.current !== null) {
-      window.clearTimeout(resetTimerRef.current);
-      resetTimerRef.current = null;
-    }
-    setCaptureError(null);
-    reset();
-  };
-
-  const handleAction = () => {
+  const handleAction = (type: CheckType) => {
     if (isLoading) return;
+    reset();
     const imageData = cameraRef.current?.captureFrame() ?? null;
     if (imageData === null) {
       setCaptureError('The camera is not ready. Wait for the live preview, then try again.');
       return;
     }
     setCaptureError(null);
-    const request = mode === 'check_in' ? checkIn(imageData) : checkOut(imageData);
+    setPendingType(type);
+    const request = type === 'check_in' ? checkIn(imageData) : checkOut(imageData);
     void request.catch(() => undefined);
   };
 
-  const canToggle = settings?.allow_check_in === true && settings.allow_check_out === true;
-  const toggleMode = () => {
-    if (!canToggle) return;
-    setMode((current) => (current === 'check_in' ? 'check_out' : 'check_in'));
-    handleReset();
-  };
+  const actions: { type: CheckType; label: string }[] = [
+    ...(settings?.allow_check_in === true
+      ? [{ type: 'check_in' as const, label: t('Check in') }]
+      : []),
+    ...(settings?.allow_check_out === true
+      ? [{ type: 'check_out' as const, label: t('Check out') }]
+      : []),
+  ];
+  const problem = captureError ?? error?.message ?? null;
+  const hasOutcome = result !== null || problem !== null;
 
   return (
-    <div className="safe-top safe-bottom min-h-screen bg-gray-50">
-      <header className="border-b border-gray-200 bg-white">
-        <div className="mx-auto flex max-w-lg flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900">FaceLogix</h1>
-            {device !== null && <p className="text-sm text-gray-500">{device.name}</p>}
-          </div>
-          <div className="flex items-center gap-2">
-            <LanguageSwitcher compact />
-            {canToggle && (
-              <Button type="button" variant="secondary" size="sm" onClick={toggleMode}>
-                {mode === 'check_in' ? (
-                  <><ArrowLeftOnRectangleIcon className="mr-2 h-4 w-4" />{t('Check Out')}</>
-                ) : (
-                  <><ArrowRightOnRectangleIcon className="mr-2 h-4 w-4" />{t('Check In')}</>
-                )}
-              </Button>
-            )}
-            <Button type="button" variant="ghost" size="sm" onClick={() => void logout()}>
-              {t('Sign out')}
-            </Button>
-          </div>
-        </div>
+    <main className="safe-top safe-bottom safe-left safe-right grid h-dvh grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden bg-gray-950 text-white landscape:grid-cols-[minmax(0,1fr)_minmax(20rem,38%)] landscape:grid-rows-[auto_minmax(0,1fr)_auto]">
+      <header className="flex items-center gap-3 px-4 py-3 sm:px-8 sm:py-5 landscape:col-start-2 landscape:row-start-1 [@media(max-height:500px)]:py-2">
+        <BrandMark className="h-9 w-9 shrink-0" />
+        <h1 className="min-w-0 flex-1 truncate text-lg font-medium">
+          {device?.name ?? 'FaceLogix'}
+        </h1>
+        <LanguageSwitcher compact inverted />
+        <button
+          type="button"
+          onClick={() => setIsSigningOut(true)}
+          className="min-h-11 shrink-0 rounded-lg px-2 text-sm font-medium text-gray-300 hover:text-white"
+        >
+          {t('Sign out')}
+        </button>
       </header>
 
-      <main className="mx-auto max-w-lg px-4 py-6">
-        <div className="mb-4 text-center">
-          <span className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium ${
-            mode === 'check_in' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'
-          }`}>
-            {mode === 'check_in' ? <ArrowRightOnRectangleIcon className="h-5 w-5" /> : <ArrowLeftOnRectangleIcon className="h-5 w-5" />}
-            {mode === 'check_in' ? t('Check In Mode') : t('Check Out Mode')}
-          </span>
-        </div>
-
-        <div className="mb-6">
-          <CameraView
-            ref={cameraRef}
-            showGuide={result === null}
-            className="mx-auto aspect-[3/4] w-full max-w-sm"
-            initialFacing={settings?.camera_facing}
-          />
-        </div>
-
-        {captureError !== null && (
-          <div className="mb-4 border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800" role="alert">{t(captureError)}</div>
-        )}
-        {error !== null && (
-          <div className="mb-4 border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{t(error.message)}</div>
-        )}
-
-        {!settings?.allow_check_in && !settings?.allow_check_out ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900" role="status">
-            {t('Attendance actions are disabled for this kiosk.')}
+      <section
+        aria-label={t('Time and result')}
+        className="@container min-h-[46vw] landscape:col-start-2 landscape:row-start-2 landscape:min-h-0 landscape:overflow-y-auto"
+      >
+        {result !== null ? (
+          <StatusMessage result={result} className="h-full" />
+        ) : problem !== null ? (
+          <StatusPanel
+            tone="danger"
+            title={captureError !== null ? t('Camera not ready') : t('Attendance not recorded')}
+            className="h-full"
+          >
+            <p className="text-[5.25cqi] leading-snug">{t(problem)}</p>
+          </StatusPanel>
+        ) : (
+          <div className="flex h-full flex-col justify-center gap-[2cqi] px-4 sm:px-8">
+            <Clock
+              className="proportional-nums! text-[28cqi] font-semibold leading-none tracking-tighter landscape:text-[min(33cqi,30vh)]"
+              dateClassName="text-[5.25cqi] text-gray-300"
+            />
           </div>
-        ) : result !== null ? (
-          <div className="mb-6">
-            <StatusMessage result={result} />
-            <Button type="button" variant="secondary" onClick={handleReset} className="mt-4 w-full" leftIcon={<ArrowPathIcon className="h-5 w-5" />}>
-              {t('Reset')}
-            </Button>
+        )}
+      </section>
+
+      <CameraView
+        ref={cameraRef}
+        showGuide={!hasOutcome}
+        hint={isLoading ? t('Hold still') : undefined}
+        className="rounded-none! landscape:col-start-1 landscape:row-span-3 landscape:row-start-1"
+        initialFacing={settings?.camera_facing}
+      />
+
+      <div className="p-4 sm:p-8 landscape:col-start-2 landscape:row-start-3 [@media(max-height:500px)]:p-4">
+        {actions.length === 0 ? (
+          <div role="status" className="text-xl sm:text-3xl">
+            <p className="font-semibold">{t('Attendance actions are disabled for this kiosk.')}</p>
+            <p className="mt-2 text-gray-300">
+              {t('Ask an administrator to turn on check-in or check-out for this device.')}
+            </p>
           </div>
         ) : (
-          <Button
-            type="button"
-            variant={mode === 'check_in' ? 'success' : 'primary'}
-            size="xl"
-            onClick={handleAction}
-            disabled={isLoading}
-            isLoading={isLoading}
-            loadingText={t('Processing')}
-            className="w-full touch-manipulation select-none rounded-xl font-semibold"
-            leftIcon={mode === 'check_in' ? <ArrowRightOnRectangleIcon className="h-6 w-6" /> : <ArrowLeftOnRectangleIcon className="h-6 w-6" />}
-          >
-            {mode === 'check_in' ? t('Check In') : t('Check Out')}
-          </Button>
+          <div className="flex gap-3 sm:gap-5">
+            {actions.map(({ type, label }) => (
+              <KioskAction
+                key={type}
+                type={type}
+                label={label}
+                isPrimary={actions.length === 1 || type === settings?.default_mode}
+                isPending={isLoading && type === pendingType}
+                disabled={isLoading}
+                onPress={handleAction}
+              />
+            ))}
+          </div>
         )}
+      </div>
 
-        <div className="mt-8 text-center text-sm text-gray-500">
-          <p>{t('Position your face within the oval guide.')}</p>
-          <p className="mt-1">{t('Use even lighting and keep the camera steady.')}</p>
-        </div>
-      </main>
-    </div>
+      <ConfirmModal
+        isOpen={isSigningOut}
+        onClose={() => setIsSigningOut(false)}
+        onConfirm={() => void logout()}
+        title={t('Sign out this kiosk?')}
+        message={t('Nobody can check in here until it is signed in again with its device ID and secret.')}
+        confirmText={t('Sign out')}
+      />
+    </main>
   );
 }
 

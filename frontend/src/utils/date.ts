@@ -22,17 +22,17 @@ export function formatDate(dateString: string, formatStr: string = 'PPP'): strin
 }
 
 /**
- * Format a date to time only (e.g., "9:30 AM")
+ * Format a date to time only (e.g., "09:30")
  */
 export function formatTime(dateString: string): string {
-  return formatDate(dateString, 'p');
+  return formatDate(dateString, 'HH:mm');
 }
 
 /**
- * Format a date to date and time (e.g., "Jan 5, 2024, 9:30 AM")
+ * Format a date to date and time (e.g., "Jan 5, 2024, 09:30")
  */
 export function formatDateTime(dateString: string): string {
-  return formatDate(dateString, 'PPp');
+  return formatDate(dateString, 'PP, HH:mm');
 }
 
 /**
@@ -56,9 +56,9 @@ export function formatRelative(dateString: string): string {
 
 /**
  * Format a date with smart relative display
- * - Today: "Today at 9:30 AM"
- * - Yesterday: "Yesterday at 9:30 AM"
- * - This week: "Monday at 9:30 AM"
+ * - Today: "Today at 09:30"
+ * - Yesterday: "Yesterday at 09:30"
+ * - This week: "Monday at 09:30"
  * - Older: "Jan 5, 2024"
  */
 export function formatSmartDate(dateString: string): string {
@@ -66,11 +66,11 @@ export function formatSmartDate(dateString: string): string {
     const date = parseISO(dateString);
     
     if (isToday(date)) {
-      return t('Today at {{time}}', { time: format(date, 'p', { locale: getDateLocale() }) });
+      return t('Today at {{time}}', { time: format(date, 'HH:mm', { locale: getDateLocale() }) });
     }
     
     if (isYesterday(date)) {
-      return t('Yesterday at {{time}}', { time: format(date, 'p', { locale: getDateLocale() }) });
+      return t('Yesterday at {{time}}', { time: format(date, 'HH:mm', { locale: getDateLocale() }) });
     }
     
     const now = new Date();
@@ -79,7 +79,7 @@ export function formatSmartDate(dateString: string): string {
     if (diffDays < 7) {
       return t('{{day}} at {{time}}', {
         day: format(date, 'EEEE', { locale: getDateLocale() }),
-        time: format(date, 'p', { locale: getDateLocale() }),
+        time: format(date, 'HH:mm', { locale: getDateLocale() }),
       });
     }
     

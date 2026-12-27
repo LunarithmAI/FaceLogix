@@ -1,463 +1,373 @@
 import { useState } from 'react';
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { PlusIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Modal, ConfirmModal, ModalFooter } from '@/components/ui/Modal';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { DeviceTable } from '@/components/admin/DeviceTable';
-import { Loading } from '@/components/ui/Loading';
+import { copyText } from '@/components/system/copyText';
+import { DeviceConfirmDialog } from '@/components/system/DeviceConfirmDialog';
+import { DeviceCredentialDialog } from '@/components/system/DeviceCredentialDialog';
+import { DeviceFormDialog } from '@/components/system/DeviceFormDialog';
+import { compareByHealth, getDeviceHealth, needsAttention } from '@/components/system/deviceHealth';
+import type { DeviceHealth } from '@/components/system/deviceHealth';
+import { KioskSetupPanel } from '@/components/system/KioskSetup';
 import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { Loading } from '@/components/ui/Loading';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
-import { Select } from '@/components/ui/Select';
+import { EmptyState, ErrorState } from '@/components/ui/StateMessage';
+import { queryKeys } from '@/lib/queryClient';
 import { devicesApi } from '@/services/devices';
-import type {
-  Device,
-  DeviceCredential,
-  DeviceMode,
-  DeviceRegistration,
-  DeviceSettings,
-  DeviceType,
-} from '@/types/device';
-import { queryClient, queryKeys } from '@/lib/queryClient';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import type { Device, DeviceCredential, DeviceRegistration } from '@/types/device';
 import { translate as t } from '@/i18n';
+import { formatTime } from '@/utils/date';
 
-const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
-  allow_check_in: true,
-  allow_check_out: true,
-  default_mode: 'check_in',
-  camera_facing: 'user',
-};
+const REFRESH_INTERVAL = 60_000;
+const FETCH_SIZE = 100;
+const PAGE_SIZE = 20;
+
+type StatusFilter = 'all' | 'attention' | 'online' | 'deactivated';
+
+const FILTERS: { value: StatusFilter; label: string; matches: (health: DeviceHealth) => boolean }[] = [
+  { value: 'all', label: 'All', matches: () => true },
+  { value: 'attention', label: 'Needs attention', matches: needsAttention },
+  { value: 'online', label: 'Online', matches: (health) => health === 'online' },
+  { value: 'deactivated', label: 'Deactivated', matches: (health) => health === 'deactivated' },
+];
+
+interface Notice {
+  variant: 'success' | 'warning' | 'danger';
+  key: string;
+  options?: Parameters<typeof t>[1];
+}
+
+type OpenDialog =
+  | { kind: 'form'; device: Device | null }
+  | { kind: 'deactivate'; device: Device }
+  | { kind: 'regenerate'; device: Device };
+
+/** The API cannot sort or filter by last contact, so the whole fleet is loaded and judged here. */
+async function listAllDevices(signal: AbortSignal): Promise<Device[]> {
+  const first = await devicesApi.list({ page: 1, page_size: FETCH_SIZE }, signal);
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, first.pages - 1) }, (_, index) =>
+      devicesApi.list({ page: index + 2, page_size: FETCH_SIZE }, signal)
+    )
+  );
+  return [first, ...rest].flatMap((page) => page.items);
+}
 
 export function DevicesPage() {
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const debouncedSearch = useDebouncedValue(search);
+  const [filter, setFilter] = useState<StatusFilter>('all');
   const [page, setPage] = useState(1);
-
-  // Modal states
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [isRegenerateOpen, setIsRegenerateOpen] = useState(false);
-  const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
-  const [newCredential, setNewCredential] = useState<DeviceCredential | null>(null);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
-
-  // Form state
-  const [formData, setFormData] = useState({
-    name: '',
-    device_type: 'kiosk' as DeviceType,
-    location: '',
-    settings: { ...DEFAULT_DEVICE_SETTINGS },
-  });
+  const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [credential, setCredential] = useState<DeviceCredential | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   const devicesQuery = useQuery({
-    queryKey: queryKeys.devices({
-      page,
-      page_size: 10,
-      search: debouncedSearch || undefined,
-    }),
-    queryFn: ({ signal }) =>
-      devicesApi.list(
-        {
-          page,
-          page_size: 10,
-          search: debouncedSearch || undefined,
-        },
-        signal
-      ),
-    placeholderData: keepPreviousData,
+    queryKey: queryKeys.devices({ scope: 'all' }),
+    queryFn: ({ signal }) => listAllDevices(signal),
+    refetchInterval: REFRESH_INTERVAL,
   });
+  const refreshDevices = () => queryClient.invalidateQueries({ queryKey: ['devices'] });
+
   const saveMutation = useMutation({
-    mutationFn: async (input: { deviceId?: string; data: DeviceRegistration }) => {
-      if (input.deviceId !== undefined) {
-        await devicesApi.update(input.deviceId, {
-          name: input.data.name,
-          device_type: input.data.device_type,
-          location: input.data.location,
-        });
-        const device = await devicesApi.updateSettings(
-          input.deviceId,
-          input.data.settings ?? DEFAULT_DEVICE_SETTINGS
-        );
-        return { kind: 'updated' as const, device };
+    mutationFn: async ({ device, data }: { device: Device | null; data: DeviceRegistration }) => {
+      if (device === null) {
+        return {
+          created: await devicesApi.register({ ...data, location: data.location || undefined }),
+        };
       }
-      const device = await devicesApi.register(input.data);
-      return { kind: 'created' as const, device };
+      const { settings, ...details } = data;
+      await devicesApi.update(device.id, details);
+      if (settings !== undefined) {
+        await devicesApi.updateSettings(device.id, settings);
+      }
+      return { created: null };
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['devices'] });
+    onSuccess: ({ created }, { data }) => {
+      setDialog(null);
+      if (created === null) {
+        setNotice({ variant: 'success', key: 'Changes to {{name}} saved', options: { name: data.name } });
+      } else {
+        setCredential(created);
+      }
     },
-  });
-  const deleteMutation = useMutation({
-    mutationFn: (deviceId: string) => devicesApi.delete(deviceId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['devices'] });
-    },
+    onSettled: refreshDevices,
   });
   const toggleMutation = useMutation({
     mutationFn: (device: Device) =>
       device.is_active ? devicesApi.deactivate(device.id) : devicesApi.activate(device.id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['devices'] });
+    onSuccess: (updated) => {
+      setDialog(null);
+      setNotice(
+        updated.is_active
+          ? {
+              variant: 'success',
+              key: '{{name}} activated. Sign in on the device again to connect it.',
+              options: { name: updated.name },
+            }
+          : { variant: 'success', key: '{{name}} deactivated', options: { name: updated.name } }
+      );
     },
+    onError: (error, device) => {
+      // Deactivating reports its error inside the confirmation dialog.
+      if (!device.is_active) setNotice({ variant: 'danger', key: error.message });
+    },
+    onSettled: refreshDevices,
   });
   const regenerateMutation = useMutation({
-    mutationFn: (deviceId: string) => devicesApi.regenerateSecret(deviceId),
-    onSuccess: async (credential) => {
-      setIsRegenerateOpen(false);
-      setNewCredential(credential);
-      await queryClient.invalidateQueries({ queryKey: ['devices'] });
+    mutationFn: (device: Device) => devicesApi.regenerateSecret(device.id),
+    onSuccess: (updated) => {
+      setDialog(null);
+      setCredential(updated);
     },
+    onSettled: refreshDevices,
   });
-  const devices = devicesQuery.data;
-  const isSubmitting =
-    saveMutation.isPending || deleteMutation.isPending || regenerateMutation.isPending;
-  const actionError =
-    saveMutation.error ?? deleteMutation.error ?? toggleMutation.error ?? regenerateMutation.error;
 
-  const handleSearch = (value: string) => {
-    setSearch(value);
-    setPage(1);
+  const openDialog = (next: OpenDialog) => {
+    setNotice(null);
+    saveMutation.reset();
+    toggleMutation.reset();
+    regenerateMutation.reset();
+    setDialog(next);
   };
 
-  const handleCreate = () => {
-    setSelectedDevice(null);
-    setSettingsError(null);
-    setFormData({
-      name: '',
-      device_type: 'kiosk',
-      location: '',
-      settings: { ...DEFAULT_DEVICE_SETTINGS },
-    });
-    setIsFormOpen(true);
-  };
-
-  const handleEdit = (device: Device) => {
-    setSelectedDevice(device);
-    setSettingsError(null);
-    setFormData({
-      name: device.name,
-      device_type: device.device_type,
-      location: device.location || '',
-      settings: { ...device.settings },
-    });
-    setIsFormOpen(true);
-  };
-
-  const handleDelete = (device: Device) => {
-    setSelectedDevice(device);
-    setIsDeleteOpen(true);
-  };
-
-  const handleToggleStatus = (device: Device) => {
-    toggleMutation.mutate(device);
-  };
-
-  const handleRegenerateSecret = (device: Device) => {
-    setSelectedDevice(device);
-    setIsRegenerateOpen(true);
-  };
-
-  const setActionEnabled = (
-    action: 'allow_check_in' | 'allow_check_out',
-    enabled: boolean
-  ) => {
-    const settings = { ...formData.settings, [action]: enabled };
-    if (settings.allow_check_in !== settings.allow_check_out) {
-      settings.default_mode = settings.allow_check_in ? 'check_in' : 'check_out';
-    }
-    setFormData({ ...formData, settings });
-  };
-
-  const handleFormSubmit = () => {
-    const { settings } = formData;
-    if (
-      (settings.allow_check_in || settings.allow_check_out) &&
-      ((settings.default_mode === 'check_in' && !settings.allow_check_in) ||
-        (settings.default_mode === 'check_out' && !settings.allow_check_out))
-    ) {
-      setSettingsError(t('Default mode must be enabled'));
-      return;
-    }
-    setSettingsError(null);
-    const data: DeviceRegistration = {
-      name: formData.name,
-      device_type: formData.device_type,
-      location: formData.location || undefined,
-      settings,
-    };
-    saveMutation.mutate(
-      {
-        deviceId: selectedDevice?.id,
-        data,
-      },
-      {
-        onSuccess: (result) => {
-          setIsFormOpen(false);
-          if (result.kind === 'created') {
-            setNewCredential(result.device);
+  const handleCopyId = async (device: Device) => {
+    const copied = await copyText(device.id);
+    setNotice(
+      copied
+        ? { variant: 'success', key: 'Device ID of {{name}} copied', options: { name: device.name } }
+        : {
+            variant: 'warning',
+            key: 'The browser blocked copying. The device ID of {{name}} is {{id}}',
+            options: { name: device.name, id: device.id },
           }
-        },
-      }
     );
   };
 
-  const handleConfirmDelete = () => {
-    if (selectedDevice === null) {
-      return;
+  const handleToggleStatus = (device: Device) => {
+    if (device.is_active) {
+      openDialog({ kind: 'deactivate', device });
+    } else {
+      setNotice(null);
+      toggleMutation.mutate(device);
     }
-    deleteMutation.mutate(selectedDevice.id, {
-      onSuccess: () => setIsDeleteOpen(false),
-    });
   };
 
-  const handleConfirmRegenerate = () => {
-    if (selectedDevice !== null) {
-      regenerateMutation.mutate(selectedDevice.id);
-    }
-  };
+  // The fetch time, not the render time: a list that failed to refresh must not turn devices offline.
+  const now = devicesQuery.dataUpdatedAt;
+  const devices = devicesQuery.data ?? [];
+  const searchText = search.trim().toLowerCase();
+  const found = devices.filter((device) =>
+    [device.name, device.location ?? '', device.id].some((value) =>
+      value.toLowerCase().includes(searchText)
+    )
+  );
+  const activeFilter = FILTERS.find((option) => option.value === filter) ?? FILTERS[0];
+  const rows = found
+    .filter((device) => activeFilter.matches(getDeviceHealth(device, now)))
+    .sort((a, b) => compareByHealth(a, b, now));
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages);
+
+  const addButton = (
+    <Button
+      leftIcon={<PlusIcon className="h-5 w-5" aria-hidden="true" />}
+      onClick={() => openDialog({ kind: 'form', device: null })}
+    >
+      {t('Add device')}
+    </Button>
+  );
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <PageHeader
           title={t('Devices')}
-          description={t('Manage check-in devices and kiosks')}
-          actions={
-            <Button
-              leftIcon={<PlusIcon className="h-5 w-5" aria-hidden="true" />}
-              onClick={handleCreate}
-            >
-              {t('Add Device')}
-            </Button>
-          }
+          description={t('Kiosks and tablets where people check in and out')}
+          actions={devicesQuery.data?.length === 0 ? undefined : addButton}
         />
 
-        {actionError !== null && <Alert>{t(actionError.message)}</Alert>}
+        {notice !== null && (
+          <Alert variant={notice.variant}>{t(notice.key, notice.options)}</Alert>
+        )}
+        {devicesQuery.error !== null && devicesQuery.data !== undefined && (
+          <Alert variant="warning">
+            {t('Status could not be refreshed. Showing the list from {{time}}.', {
+              time: formatTime(new Date(now).toISOString()),
+            })}
+          </Alert>
+        )}
 
-        <Card padding="none" className="overflow-hidden">
-          <div className="border-b border-gray-200 p-4 sm:px-6">
-            <div className="relative max-w-md">
-              <MagnifyingGlassIcon
-                className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400"
-                aria-hidden="true"
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
+          <Card padding="none" className="overflow-hidden">
+            {devicesQuery.isPending ? (
+              <Loading className="py-24" text={t('Loading devices...')} />
+            ) : devicesQuery.data === undefined ? (
+              <ErrorState
+                message={t(devicesQuery.error?.message ?? 'Devices are unavailable')}
+                onRetry={() => void devicesQuery.refetch()}
               />
-              <Input
-                type="search"
-                aria-label={t('Search devices')}
-                placeholder={t('Search devices...')}
-                value={search}
-                onChange={(e) => handleSearch(e.target.value)}
-                className="pl-10"
+            ) : devices.length === 0 ? (
+              <EmptyState
+                className="py-20"
+                title={t('No devices yet')}
+                description={t(
+                  'Add the first kiosk to get the device ID and secret it needs to sign in.'
+                )}
+                action={addButton}
               />
-            </div>
-          </div>
-
-          {devicesQuery.isPending ? (
-            <div className="py-12">
-              <Loading size="lg" text={t('Loading devices...')} />
-            </div>
-          ) : devicesQuery.error !== null ? (
-            <div className="p-6 text-center text-red-700" role="alert">
-              <p>{t(devicesQuery.error.message)}</p>
-              <Button
-                variant="secondary"
-                className="mt-4"
-                onClick={() => void devicesQuery.refetch()}
-              >
-                {t('Try again')}
-              </Button>
-            </div>
-          ) : (
-            <>
-              <DeviceTable
-                devices={devices?.items || []}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                onToggleStatus={handleToggleStatus}
-                onRegenerateSecret={handleRegenerateSecret}
-              />
-              {devices && (
+            ) : (
+              <>
+                <div className="flex flex-col gap-3 border-b border-border px-5 py-3 lg:flex-row lg:items-center lg:justify-between">
+                  <div
+                    role="group"
+                    aria-label={t('Filter by status')}
+                    className="-ml-2 flex flex-wrap gap-1"
+                  >
+                    {FILTERS.map((option) => {
+                      const isSelected = option.value === filter;
+                      const count = found.filter((device) =>
+                        option.matches(getDeviceHealth(device, now))
+                      ).length;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setFilter(option.value);
+                            setPage(1);
+                          }}
+                          className={`inline-flex min-h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11 ${
+                            isSelected
+                              ? 'bg-primary-50 text-primary-700'
+                              : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                          }`}
+                        >
+                          {t(option.label)}
+                          <span className={`tabular-nums ${isSelected ? '' : 'text-gray-500'}`}>
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="relative w-full lg:max-w-xs">
+                    <MagnifyingGlassIcon
+                      className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      type="search"
+                      aria-label={t('Search devices')}
+                      placeholder={t('Name, location or ID')}
+                      value={search}
+                      onChange={(event) => {
+                        setSearch(event.target.value);
+                        setPage(1);
+                      }}
+                      className="pl-10"
+                    />
+                  </div>
+                </div>
+                {rows.length === 0 ? (
+                  <EmptyState
+                    title={
+                      searchText === '' && filter === 'attention'
+                        ? t('No device needs attention')
+                        : t('No devices match')
+                    }
+                    action={
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setSearch('');
+                          setFilter('all');
+                        }}
+                      >
+                        {t('Show all devices')}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <DeviceTable
+                    devices={rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)}
+                    now={now}
+                    onEdit={(device) => openDialog({ kind: 'form', device })}
+                    onCopyId={(device) => void handleCopyId(device)}
+                    onToggleStatus={handleToggleStatus}
+                    onRegenerateSecret={(device) => openDialog({ kind: 'regenerate', device })}
+                  />
+                )}
                 <Pagination
-                  page={devices.page}
-                  pages={devices.pages}
-                  total={devices.total}
+                  page={currentPage}
+                  pages={pages}
+                  total={rows.length}
                   itemLabel={t('devices')}
                   onPageChange={setPage}
                 />
-              )}
-            </>
-          )}
-        </Card>
+              </>
+            )}
+          </Card>
+          <KioskSetupPanel />
+        </div>
       </div>
 
-      {/* Device Form Modal */}
-      <Modal
-        isOpen={isFormOpen}
-        onClose={() => setIsFormOpen(false)}
-        title={selectedDevice ? t('Edit Device') : t('Register Device')}
-      >
-        <div className="space-y-4">
-          {saveMutation.error !== null && <Alert>{t(saveMutation.error.message)}</Alert>}
-          <Input
-            label={t('Device Name')}
-            value={formData.name}
-            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            placeholder={t('Main Entrance Kiosk')}
-            required
-          />
-
-          <Select
-            id="device-type"
-            label={t('Device Type')}
-            value={formData.device_type}
-            onChange={(e) =>
-              setFormData({ ...formData, device_type: e.target.value as DeviceType })
-            }
-          >
-            <option value="kiosk">{t('Kiosk')}</option>
-            <option value="tablet">{t('Tablet')}</option>
-            <option value="mobile">{t('Mobile')}</option>
-            <option value="web">{t('Web')}</option>
-          </Select>
-
-          <Input
-            label={t('Location')}
-            value={formData.location}
-            onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-            placeholder={t('Building A, Floor 1')}
-          />
-
-          <fieldset className="space-y-1 rounded-lg border border-gray-200 px-4 pb-3 pt-2">
-            <legend className="px-1 text-sm font-semibold text-gray-900">
-              {t('Kiosk actions')}
-            </legend>
-            <label className="flex min-h-11 items-center gap-3 text-sm text-gray-800">
-              <input
-                type="checkbox"
-                checked={formData.settings.allow_check_in}
-                onChange={(event) => setActionEnabled('allow_check_in', event.target.checked)}
-                className="h-5 w-5 rounded border-gray-300 accent-primary-600"
-              />
-              {t('Allow check-in')}
-            </label>
-            <label className="flex min-h-11 items-center gap-3 text-sm text-gray-800">
-              <input
-                type="checkbox"
-                checked={formData.settings.allow_check_out}
-                onChange={(event) => setActionEnabled('allow_check_out', event.target.checked)}
-                className="h-5 w-5 rounded border-gray-300 accent-primary-600"
-              />
-              {t('Allow check-out')}
-            </label>
-            {!formData.settings.allow_check_in && !formData.settings.allow_check_out && (
-              <Alert variant="warning">
-                {t('This kiosk will be blocked until an action is enabled.')}
-              </Alert>
-            )}
-          </fieldset>
-
-          <Select
-            id="default-mode"
-            label={t('Default mode')}
-            value={formData.settings.default_mode}
-            onChange={(event) =>
-              setFormData({
-                ...formData,
-                settings: {
-                  ...formData.settings,
-                  default_mode: event.target.value as DeviceMode,
-                },
-              })
-            }
-          >
-            <option value="check_in">{t('Check In')}</option>
-            <option value="check_out">{t('Check Out')}</option>
-          </Select>
-
-          <Select
-            id="camera-facing"
-            label={t('Camera facing')}
-            value={formData.settings.camera_facing}
-            onChange={(event) =>
-              setFormData({
-                ...formData,
-                settings: {
-                  ...formData.settings,
-                  camera_facing: event.target.value as 'user' | 'environment',
-                },
-              })
-            }
-          >
-            <option value="user">{t('Front camera')}</option>
-            <option value="environment">{t('Rear camera')}</option>
-          </Select>
-
-          {settingsError !== null && <Alert>{settingsError}</Alert>}
-        </div>
-
-        <ModalFooter>
-          <Button variant="secondary" onClick={() => setIsFormOpen(false)}>
-            {t('Cancel')}
-          </Button>
-          <Button onClick={handleFormSubmit} isLoading={isSubmitting}>
-            {selectedDevice ? t('Update') : t('Register')}
-          </Button>
-        </ModalFooter>
-      </Modal>
-
-      <Modal
-        isOpen={newCredential !== null}
-        onClose={() => setNewCredential(null)}
-        title={t('Save device credentials')}
-      >
-        <p className="text-sm text-gray-600">
-          {t('This secret is shown once. Store it in the device configuration before closing.')}
-        </p>
-        <dl className="mt-4 space-y-3 rounded-lg bg-gray-50 p-4">
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">{t('Device ID')}</dt>
-            <dd className="mt-1 break-all font-mono text-sm text-gray-900">{newCredential?.id}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">{t('Secret')}</dt>
-            <dd className="mt-1 break-all font-mono text-sm text-gray-900">
-              {newCredential?.device_secret}
-            </dd>
-          </div>
-        </dl>
-        <ModalFooter>
-          <Button onClick={() => setNewCredential(null)}>{t('I have saved it')}</Button>
-        </ModalFooter>
-      </Modal>
-
-      {/* Delete Confirmation */}
-      <ConfirmModal
-        isOpen={isDeleteOpen}
-        onClose={() => setIsDeleteOpen(false)}
-        onConfirm={handleConfirmDelete}
-        title={t('Delete Device')}
-        message={t('Are you sure you want to delete {{name}}? This action cannot be undone.', { name: selectedDevice?.name })}
-        confirmText={t('Delete')}
-        variant="danger"
-        isLoading={isSubmitting}
+      <DeviceFormDialog
+        isOpen={dialog?.kind === 'form'}
+        device={dialog?.kind === 'form' ? dialog.device : null}
+        isSaving={saveMutation.isPending}
+        error={saveMutation.error}
+        onSubmit={(data) =>
+          saveMutation.mutate({ device: dialog?.kind === 'form' ? dialog.device : null, data })
+        }
+        onClose={() => setDialog(null)}
       />
 
-      <ConfirmModal
-        isOpen={isRegenerateOpen}
-        onClose={() => setIsRegenerateOpen(false)}
-        onConfirm={handleConfirmRegenerate}
-        title={t('Regenerate device secret')}
+      <DeviceConfirmDialog
+        isOpen={dialog?.kind === 'deactivate'}
+        title={t('Deactivate {{name}}?', { name: dialog?.device?.name })}
         message={t(
-          'Regenerating the secret disconnects the current kiosk session. Continue for {{name}}?',
-          { name: selectedDevice?.name }
+          'It is signed out and cannot record attendance. Past records are kept, and you can activate it again at any time.'
         )}
-        confirmText={t('Regenerate secret')}
-        variant="danger"
-        isLoading={regenerateMutation.isPending}
+        confirmText={t('Deactivate')}
+        loadingText={t('Deactivating')}
+        isLoading={toggleMutation.isPending}
+        error={toggleMutation.error}
+        onConfirm={() => {
+          if (dialog?.kind === 'deactivate') toggleMutation.mutate(dialog.device);
+        }}
+        onClose={() => setDialog(null)}
       />
+
+      <DeviceConfirmDialog
+        isOpen={dialog?.kind === 'regenerate'}
+        title={t('Regenerate the secret of {{name}}?', { name: dialog?.device?.name })}
+        message={
+          dialog?.device?.is_active === false
+            ? t(
+                'This also activates the device. The old secret stops working, and you get a new one to enter on the kiosk.'
+              )
+            : t(
+                'The kiosk is signed out and the old secret stops working. It cannot record attendance until someone enters the new secret on it.'
+              )
+        }
+        confirmText={t('Regenerate secret')}
+        loadingText={t('Regenerating')}
+        isLoading={regenerateMutation.isPending}
+        error={regenerateMutation.error}
+        onConfirm={() => {
+          if (dialog?.kind === 'regenerate') regenerateMutation.mutate(dialog.device);
+        }}
+        onClose={() => setDialog(null)}
+      />
+
+      <DeviceCredentialDialog credential={credential} onClose={() => setCredential(null)} />
     </>
   );
 }

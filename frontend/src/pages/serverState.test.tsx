@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { SettingsPage } from '@/pages/SettingsPage';
@@ -9,7 +10,7 @@ import { settingsApi } from '@/services/settings';
 import { useAuthStore } from '@/stores/authStore';
 
 vi.mock('@/services/reports', () => ({
-  reportsApi: { getDashboardStats: vi.fn() },
+  reportsApi: { getDashboardStats: vi.fn(), getWeeklyTrend: () => Promise.resolve([]) },
 }));
 vi.mock('@/services/settings', () => ({
   settingsApi: {
@@ -24,7 +25,11 @@ function renderWithQueries(element: ReactElement) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
+  return render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>{element}</QueryClientProvider>
+    </MemoryRouter>
+  );
 }
 
 describe('server-state pages', () => {

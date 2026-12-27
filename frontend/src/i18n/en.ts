@@ -1,4 +1,5 @@
-// English source strings are their own keys; only machine values from the API need labels.
+// English source strings are their own keys. Machine values from the API need labels, and a
+// few long-standing Title Case keys are shown in the sentence case used everywhere else.
 export const en = {
   super_admin: 'super admin',
   on_time: 'On time',
@@ -7,6 +8,23 @@ export const en = {
   unscheduled: 'Unscheduled',
   not_scheduled: 'Not scheduled',
   absent: 'Absent',
+  unknown_user: 'Not recognized',
+  ambiguous_face: 'Matched several people',
   manual: 'Manual',
   face: 'Face',
+  'Active Devices': 'Active devices',
+  'Avg Check-in Time': 'Average check-in',
+  'Avg Check-out Time': 'Average check-out',
+  'Check In': 'Check in',
+  'Check Out': 'Check out',
+  'Check-Outs': 'Check-outs',
+  'Confirm New Password': 'Confirm new password',
+  'Current Password': 'Current password',
+  'End Date': 'End date',
+  'Late Arrivals': 'Late arrivals',
+  'New Password': 'New password',
+  'Pending Face Enrollments': 'Faces not enrolled',
+  'Recent Activity': 'Recent activity',
+  'Start Date': 'Start date',
+  'Your Profile': 'Your profile',
 } as const;

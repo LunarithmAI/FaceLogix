@@ -9,7 +9,7 @@ interface CardProps extends HTMLAttributes<HTMLDivElement> {
 const paddingStyles = {
   none: '',
   sm: 'p-4',
-  md: 'p-4 sm:p-6',
+  md: 'p-4 sm:p-5',
   lg: 'p-6 sm:p-8',
 };
 
@@ -19,9 +19,9 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
       <div
         ref={ref}
         className={`
-          rounded-xl border border-border bg-surface shadow-sm
+          rounded-xl border border-border bg-surface
           ${paddingStyles[padding]}
-          ${hoverable ? 'transition-shadow duration-200 hover:shadow-md motion-reduce:transition-none' : ''}
+          ${hoverable ? 'transition-colors duration-150 hover:border-gray-300' : ''}
           ${className}
         `}
         {...props}
@@ -41,7 +41,7 @@ export const CardHeader = forwardRef<HTMLDivElement, CardHeaderProps>(
     return (
       <div
         ref={ref}
-        className={`pb-4 border-b border-gray-100 ${className}`}
+        className={`border-b border-border pb-4 ${className}`}
         {...props}
       >
         {children}
@@ -59,7 +59,7 @@ export const CardTitle = forwardRef<HTMLHeadingElement, CardTitleProps>(
     return (
       <h3
         ref={ref}
-        className={`text-lg font-semibold text-gray-900 ${className}`}
+        className={`text-base font-semibold text-gray-900 ${className}`}
         {...props}
       >
         {children}
@@ -91,7 +91,7 @@ export const CardFooter = forwardRef<HTMLDivElement, CardFooterProps>(
     return (
       <div
         ref={ref}
-        className={`pt-4 border-t border-gray-100 mt-4 ${className}`}
+        className={`mt-4 border-t border-border pt-4 ${className}`}
         {...props}
       >
         {children}

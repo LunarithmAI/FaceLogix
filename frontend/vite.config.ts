@@ -18,10 +18,10 @@ export default defineConfig(({ mode }) => {
           name: 'FaceLogix',
           short_name: 'FaceLogix',
           description: 'Face Recognition Attendance System',
-          theme_color: '#2563eb',
-          background_color: '#f9fafb',
+          theme_color: '#151a24',
+          background_color: '#f6f7f9',
           display: 'standalone',
-          orientation: 'portrait',
+          orientation: 'any',
           scope: '/',
           start_url: '/',
           icons: [

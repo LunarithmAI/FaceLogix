@@ -3,261 +3,420 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f2f5f4" />
+    <meta name="theme-color" content="#f6f7f9" />
+    <title>FaceLogix | Self-hosted face-recognition attendance</title>
     <meta
       name="description"
-      content="FaceLogix is a self-hosted face-recognition attendance system with liveness checks, private biometric processing, and complete operations tooling."
-    />
-    <meta property="og:title" content="FaceLogix | Attendance, verified" />
-    <meta
-      property="og:description"
-      content="A self-hosted attendance system that verifies the person, records the event, and keeps biometric processing under your control."
+      content="FaceLogix is an open-source attendance system you host yourself. People check in by face, a liveness check looks for spoofing, and each arrival is recorded against their shift."
     />
     <meta property="og:type" content="website" />
-    <title>FaceLogix | Attendance, verified</title>
+    <meta property="og:site_name" content="FaceLogix" />
+    <meta property="og:url" content="https://lunarithmai.github.io/FaceLogix/" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="FaceLogix | Self-hosted face-recognition attendance" />
+    <meta
+      property="og:description"
+      content="FaceLogix is an open-source attendance system you host yourself. People check in by face, a liveness check looks for spoofing, and each arrival is recorded against their shift."
+    />
+    <meta property="og:image" content="https://lunarithmai.github.io/FaceLogix/assets/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="FaceLogix: every arrival, measured against the shift" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="alternate" hreflang="en" href="https://lunarithmai.github.io/FaceLogix/" />
+    <link rel="alternate" hreflang="vi" href="https://lunarithmai.github.io/FaceLogix/?lang=vi" />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <link rel="preload" href="./assets/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./styles.css" />
     <script src="./app.js" defer></script>
   </head>
   <body>
-    <!--
-      THESIS: Attendance becomes a visible verification record, refusing both generic SaaS dashboards and biometric spectacle.
-      OWN-WORLD: Cold calibration paper, graphite key lines, cobalt registration fields, sharp corners, and exact measurement typography.
-      STORY: See a person verified, understand the private processing boundary, inspect the operations loop, then open the repository.
-      FIRST VIEWPORT: A compact rail frames a split sheet with the promise at left, a live verification trace at right, and the primary action above the fold.
-      FORM: Calibration Record, seventh grounded direction, seed 76034772.
-      FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
-    -->
-    <a class="skip-link" href="#main-content" data-i18n="skipLink">Skip to content</a>
+    <a class="skip-link" href="#main-content" data-i18n="skip">Skip to content</a>
 
-    <header class="site-header" aria-label="Primary navigation" data-i18n-aria-label="primaryNavigation">
-      <a class="wordmark" href="#top" aria-label="FaceLogix home" data-i18n-aria-label="homeLabel">
-        <span class="wordmark-mark" aria-hidden="true"><span></span></span>
-        <span>FaceLogix</span>
-      </a>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="#top" aria-label="FaceLogix, back to top" data-i18n-label="brand">
+          <img src="./assets/favicon.svg" width="32" height="32" alt="" />
+          <span>FaceLogix</span>
+        </a>
 
-      <nav class="desktop-nav" aria-label="Page sections" data-i18n-aria-label="pageSections">
-        <a href="#workflow" data-i18n="navWorkflow">Workflow</a>
-        <a href="#architecture" data-i18n="navArchitecture">Architecture</a>
-        <a href="#privacy" data-i18n="navPrivacy">Privacy</a>
-      </nav>
-
-      <div class="header-controls">
-        <div class="language-switch" role="group" aria-label="Language" data-i18n-aria-label="languageLabel">
-          <button type="button" data-language="en" aria-label="English" aria-pressed="true">EN</button>
-          <button type="button" data-language="vi" aria-label="Tiếng Việt" aria-pressed="false">VI</button>
-        </div>
-        <a class="header-action" href="https://github.com/LunarithmAI/FaceLogix" data-i18n="viewGithub">View on GitHub</a>
-      </div>
-
-      <details class="mobile-menu">
-        <summary data-i18n="menu">Menu</summary>
-        <nav aria-label="Mobile page sections" data-i18n-aria-label="mobilePageSections">
-          <a href="#workflow" data-i18n="navWorkflow">Workflow</a>
-          <a href="#architecture" data-i18n="navArchitecture">Architecture</a>
-          <a href="#privacy" data-i18n="navPrivacy">Privacy</a>
-          <a href="https://github.com/LunarithmAI/FaceLogix" data-i18n="viewGithub">View on GitHub</a>
-          <div class="language-switch" role="group" aria-label="Language" data-i18n-aria-label="languageLabel">
-            <button type="button" data-language="en" aria-label="English" aria-pressed="true">EN</button>
-            <button type="button" data-language="vi" aria-label="Tiếng Việt" aria-pressed="false">VI</button>
-          </div>
+        <nav class="site-nav" aria-label="Page sections" data-i18n-label="nav">
+          <a href="#check-in" data-i18n="nav_checkin">How a check-in works</a>
+          <a href="#biometric-data" data-i18n="nav_data">Biometric data</a>
+          <a href="#operators" data-i18n="nav_operators">For operators</a>
+          <a href="#deploy" data-i18n="nav_deploy">Deploy</a>
         </nav>
-      </details>
+
+        <div class="language" role="group" aria-label="Language" data-i18n-label="language">
+          <button type="button" data-language="en" lang="en" aria-label="English" aria-pressed="true">EN</button>
+          <button type="button" data-language="vi" lang="vi" aria-label="Tiếng Việt" aria-pressed="false">VI</button>
+        </div>
+        <a class="button button-small header-github" href="https://github.com/LunarithmAI/FaceLogix" data-i18n="github">View on GitHub</a>
+
+        <details class="menu">
+          <summary data-i18n="menu">Menu</summary>
+          <nav aria-label="Page sections" data-i18n-label="nav">
+            <a href="#check-in" data-i18n="nav_checkin">How a check-in works</a>
+            <a href="#biometric-data" data-i18n="nav_data">Biometric data</a>
+            <a href="#operators" data-i18n="nav_operators">For operators</a>
+            <a href="#deploy" data-i18n="nav_deploy">Deploy</a>
+            <a href="https://github.com/LunarithmAI/FaceLogix" data-i18n="github">View on GitHub</a>
+          </nav>
+        </details>
+      </div>
     </header>
 
-    <main id="main-content">
+    <main id="main-content" tabindex="-1">
       <section class="hero" id="top" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <h1 id="hero-title" data-i18n="heroTitle">Attendance, verified.</h1>
-          <p data-i18n="heroBody">
-            FaceLogix gives operations teams self-hosted employee check-ins and check-outs with liveness checks and controlled biometric processing.
-          </p>
-          <div class="hero-actions">
-            <a class="button button-primary" href="https://github.com/LunarithmAI/FaceLogix" data-i18n="viewGithub">View on GitHub</a>
-            <a class="text-link" href="#workflow" data-i18n="inspectWorkflow">Inspect the workflow</a>
+        <div class="wrap hero-copy">
+          <h1 id="hero-title" data-i18n="hero_title">Every arrival, measured against the shift.</h1>
+          <div>
+            <p class="lead" data-i18n="hero_body">
+              FaceLogix is an open-source attendance system you host yourself. People check in by face, a liveness check looks for spoofing, and the time is recorded against the hours they were due.
+            </p>
+            <div class="actions">
+              <a class="button" href="https://github.com/LunarithmAI/FaceLogix" data-i18n="github">View on GitHub</a>
+              <a class="link" href="#deploy" data-i18n="hero_deploy">See how to deploy it</a>
+            </div>
           </div>
         </div>
 
-        <div
-          class="verification-stage"
-          aria-label="Illustrative FaceLogix verification sequence"
-          data-i18n-aria-label="verificationSequence"
-        >
-          <div class="stage-header">
-            <span data-i18n="verificationRecord">Verification record</span>
-            <span class="record-id">FLX-2048</span>
+        <section class="board" aria-labelledby="board-title" style="--now: 950">
+          <div class="wrap">
+            <div class="board-head">
+              <div>
+                <h2 id="board-title" data-i18n="board_title">One day, three shifts</h2>
+                <p><span data-i18n="board_note">Illustrative example. The people and times are made up.</span> <span id="scrub-hint" hidden data-i18n="board_hint">Drag the time to move through the day.</span></p>
+              </div>
+              <ul class="tally">
+                <li><i class="key ontime"></i><span data-i18n="ontime">On time</span> <b data-count="ontime">6</b></li>
+                <li><i class="key late"></i><span data-i18n="late">Late</span> <b data-count="late">2</b></li>
+                <li><i class="key missing"></i><span data-i18n="missing">Not checked in</span> <b data-count="missing">1</b></li>
+                <li><i class="key due"></i><span data-i18n="due_later">Due later</span> <b data-count="due">0</b></li>
+              </ul>
+              <button class="button button-quiet button-small" id="replay" type="button" hidden data-i18n="replay">Replay the day</button>
+            </div>
+
+            <div class="axis">
+              <div class="axis-track">
+                <div class="ticks" aria-hidden="true"><span style="--at: 360">06:00</span><span class="minor" style="--at: 480">08:00</span><span style="--at: 600">10:00</span><span class="minor" style="--at: 720">12:00</span><span style="--at: 840">14:00</span><span class="minor" style="--at: 960">16:00</span><span style="--at: 1080">18:00</span><span class="minor" style="--at: 1200">20:00</span><span style="--at: 1320">22:00</span></div>
+                <input id="scrub" type="range" min="300" max="1380" step="1" value="950" aria-label="Time of day" data-i18n-label="scrub" aria-valuetext="15:50" hidden />
+                <output class="now" for="scrub" aria-hidden="true">15:50</output>
+              </div>
+            </div>
+
+            <section class="shift" style="--start: 360; --end: 840">
+              <h3><span data-i18n="shift_morning">Morning</span> <span class="shift-hours">06:00–14:00</span></h3>
+              <ul>
+                <li class="person" data-state="ontime" data-left style="--in: 352; --out: 846">
+                  <span class="name">Amara Bello</span>
+                  <span class="track"><i class="window"></i><i class="gap"></i><i class="worked"></i><time class="in">05:52</time><time class="out">14:06</time></span>
+                  <span class="status" data-at="05:52">On time</span>
+                </li>
+                <li class="person" data-state="ontime" data-left style="--in: 357; --out: 842">
+                  <span class="name">Lê Minh Quân</span>
+                  <span class="track"><i class="window"></i><i class="gap"></i><i class="worked"></i><time class="in">05:57</time><time class="out">14:02</time></span>
+                  <span class="status" data-at="05:57">On time</span>
+                </li>
+                <li class="person" data-state="late" data-left style="--in: 379; --out: 851">
+                  <span class="name">Tomás Rivera</span>
+                  <span class="track"><i class="window"></i><i class="gap"></i><i class="worked"></i><time class="in">06:19</time><time class="out">14:11</time></span>
+                  <span class="status" data-at="06:19">Late</span>
+                </li>
+              </ul>
+            </section>
+            <section class="shift" style="--start: 510; --end: 1050">
+              <h3><span data-i18n="shift_office">Office hours</span> <span class="shift-hours">08:30–17:30</span></h3>
+              <ul>
+                <li class="person" data-state="ontime" style="--in: 502; --out: 1056">
+                  <span class="name">Phạm Mai Phương</span>
+                  <span class="track"><i class="window"></i><i class="gap"></i><i class="worked"></i><time class="in">08:22</time><time class="out">17:36</time></span>
+                  <span class="status" data-at="08:22">On time</span>
+                </li>
+                <li class="person" data-state="ontime" style="--in: 508; --out: 1061">
+                  <span class="name">Jonas Keller</span>
+                  <span class="track"><i class="window"></i><i class="gap"></i><i class="worked"></i><time class="in">08:28</time><time class="out">17:41</time></span>
+                  <span class="status" data-at="08:28">On time</span>
+                </li>
+                <li class="person" data-state="late" style="--in: 527; --out: 1053">
+                  <span class="name">Priya Nair</span>
+                  <span class="track"><i class="window"></i><i class="gap"></i><i class="worked"></i><time class="in">08:47</time><time class="out">17:33</time></span>
+                  <span class="status" data-at="08:47">Late</span>
+                </li>
+                <li class="person" data-state="missing">
+                  <span class="name">Daniel Osei</span>
+                  <span class="track"><i class="window"></i><i class="gap"></i><i class="worked"></i></span>
+                  <span class="status">Not checked in</span>
+                </li>
+              </ul>
+            </section>
+            <section class="shift" style="--start: 840; --end: 1320">
+              <h3><span data-i18n="shift_afternoon">Afternoon</span> <span class="shift-hours">14:00–22:00</span></h3>
+              <ul>
+                <li class="person" data-state="ontime" style="--in: 829; --out: 1325">
+                  <span class="name">Hana Sato</span>
+                  <span class="track"><i class="window"></i><i class="gap"></i><i class="worked"></i><time class="in">13:49</time><time class="out">22:05</time></span>
+                  <span class="status" data-at="13:49">On time</span>
+                </li>
+                <li class="person" data-state="ontime" style="--in: 836; --out: 1323">
+                  <span class="name">Trần Gia Bảo</span>
+                  <span class="track"><i class="window"></i><i class="gap"></i><i class="worked"></i><time class="in">13:56</time><time class="out">22:03</time></span>
+                  <span class="status" data-at="13:56">On time</span>
+                </li>
+              </ul>
+            </section>
           </div>
-          <div class="scan-frame">
-            <canvas id="face-trace" width="720" height="620" aria-hidden="true"></canvas>
-            <div class="scan-grid" aria-hidden="true"></div>
-            <div class="scan-line" aria-hidden="true"></div>
-            <p class="demo-label" data-i18n="illustrativeSequence">Illustrative sequence</p>
+        </section>
+      </section>
+
+      <section class="section" id="check-in" aria-labelledby="check-in-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="check-in-title" data-i18n="checkin_title">One camera frame has to pass every step.</h2>
+            <p data-i18n="checkin_body">A kiosk is a browser on a tablet, phone or computer. It sends a single frame, and the steps run in this order. A frame that fails never counts as attendance, and the person is told why.</p>
           </div>
-          <div class="verification-state" aria-live="polite">
-            <span class="state-index">A</span>
+
+          <ol class="steps">
+            <li>
+              <h3 data-i18n="capture">Capture</h3>
+              <p data-i18n="capture_body">The frame must hold exactly one face that is bright enough, sharp enough, large enough and facing the camera.</p>
+              <div class="says">
+                <span data-i18n="says">If not, the kiosk says</span>
+                <q data-i18n="capture_says">Picture not clear enough</q>
+              </div>
+            </li>
+            <li>
+              <h3 data-i18n="liveness">Liveness</h3>
+              <p data-i18n="liveness_body">Two anti-spoofing models score whether a live person is in front of the camera. Each organization sets the score it accepts.</p>
+              <div class="says">
+                <span data-i18n="says">If not, the kiosk says</span>
+                <q data-i18n="liveness_says">Could not confirm a live person</q>
+              </div>
+            </li>
+            <li>
+              <h3 data-i18n="match">Match</h3>
+              <p data-i18n="match_body">The face becomes an embedding and is compared with the people enrolled in the same organization. If two people are too close to tell apart, nobody is checked in.</p>
+              <div class="says">
+                <span data-i18n="says">If not, the kiosk says</span>
+                <q data-i18n="match_says">Face not recognized</q>
+              </div>
+            </li>
+            <li>
+              <h3 data-i18n="record">Record</h3>
+              <p data-i18n="record_body">The time is stored against that person's shift: on time, late, left early or unscheduled. Grace minutes come from the shift.</p>
+              <div class="says">
+                <span data-i18n="says_ok">When it works, the kiosk says</span>
+                <q data-i18n="record_says">Checked in</q>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section data" id="biometric-data" aria-labelledby="data-title">
+        <div class="wrap">
+          <div class="data-top">
             <div>
-              <strong id="verification-title">Ready to verify</strong>
-              <span id="verification-detail">No image retained</span>
+              <h2 id="data-title" data-i18n="data_title">The photo is discarded. 512 numbers stay.</h2>
+              <p class="lead" data-i18n="data_body">Enrolling a face turns the photo into an embedding: a list of numbers that can be compared with another list. FaceLogix saves the list and does not keep the photo.</p>
             </div>
-            <button class="verify-button" id="verify-button" type="button">Run check</button>
+            <figure>
+              <div class="numbers" aria-hidden="true"><span>0.0472</span><span>0.0057</span><span>&minus;0.0221</span><span>0.0398</span><span>0.0405</span><span>&minus;0.0198</span><span>0.0159</span><span>0.0287</span><span>0.0735</span><span>0.0021</span><span>&minus;0.0454</span><span>0.0003</span><span>&minus;0.0691</span><span>&minus;0.0092</span><span>0.0271</span><span>&minus;0.0214</span><span>0.0104</span><span>&minus;0.0168</span><span>0.0395</span><span>&minus;0.0522</span><span>0.0164</span><span>0.0022</span><span>0.0182</span><span>0.0676</span><span>&minus;0.0490</span><span>0.0160</span><span>&minus;0.0076</span><span>&minus;0.0056</span><span>0.0449</span><span>&minus;0.0725</span><span>0.0064</span><span>&minus;0.0477</span><span>0.0017</span><span>&minus;0.0536</span><span>&minus;0.1009</span><span>0.0534</span><span>0.0051</span><span>0.0261</span><span>&minus;0.0175</span><span>0.0031</span><span>0.0366</span><span>0.0188</span><span>0.0476</span><span>&minus;0.0430</span><span>0.0461</span><span>0.0718</span><span>0.0809</span><span>&minus;0.0298</span><span>&minus;0.0305</span><span>&minus;0.0081</span><span>&minus;0.0114</span><span>&minus;0.0163</span><span>0.0638</span><span>&minus;0.0313</span><span>0.0776</span><span>&minus;0.0137</span><span>0.0394</span><span>&minus;0.0454</span><span>&minus;0.0190</span><span>0.0200</span><span>0.0188</span><span>&minus;0.0314</span><span>0.0771</span><span>&minus;0.0460</span><span>0.0726</span><span>&minus;0.0598</span><span>0.0065</span><span>0.0667</span><span>0.0052</span><span>&minus;0.0313</span><span>0.0140</span><span>&minus;0.0510</span><span>0.0318</span><span>0.0141</span><span>0.0345</span><span>0.0191</span><span>&minus;0.0858</span><span>&minus;0.0337</span><span>0.0032</span><span>0.0613</span><span>&minus;0.0765</span><span>&minus;0.0400</span><span>0.0199</span><span>0.0062</span><span>&minus;0.0293</span><span>0.0145</span><span>&minus;0.0184</span><span>&minus;0.0023</span><span>0.0058</span><span>&minus;0.0158</span><span>&minus;0.0017</span><span>0.0508</span><span>0.0277</span><span>&minus;0.0232</span><span>0.0407</span><span>&minus;0.0225</span><span>&minus;0.0303</span><span>&minus;0.0666</span><span>&minus;0.0331</span><span>0.0124</span><span>&minus;0.0234</span><span>&minus;0.1247</span><span>&minus;0.0330</span><span>&minus;0.0205</span><span>&minus;0.0107</span><span>&minus;0.0803</span><span>0.0281</span><span>&minus;0.0530</span><span>&minus;0.0898</span><span>&minus;0.0478</span><span>0.0663</span><span>&minus;0.0074</span><span>&minus;0.0015</span><span>0.0120</span><span>0.0085</span><span>&minus;0.0947</span><span>&minus;0.0120</span><span>&minus;0.0044</span><span>&minus;0.0319</span><span>0.0537</span><span>&minus;0.0362</span><span>0.1291</span><span>&minus;0.0383</span><span>&minus;0.0363</span><span>0.0432</span><span>&minus;0.0218</span><span>&minus;0.0122</span><span>&minus;0.0905</span><span>&minus;0.0411</span><span>&minus;0.0286</span><span>0.0839</span><span>&minus;0.0917</span><span>&minus;0.0277</span><span>0.0232</span><span>0.0050</span><span>&minus;0.0320</span><span>&minus;0.0065</span><span>0.0330</span><span>&minus;0.1019</span><span>0.0244</span><span>0.0673</span><span>&minus;0.0357</span><span>&minus;0.0200</span><span>&minus;0.0096</span><span>0.0300</span><span>&minus;0.0167</span><span>0.0284</span><span>&minus;0.0351</span><span>0.0383</span><span>&minus;0.0450</span><span>&minus;0.0257</span><span>&minus;0.0140</span><span>&minus;0.0145</span><span>&minus;0.0091</span><span>0.0450</span><span>0.0156</span><span>0.0073</span><span>0.0045</span><span>0.0077</span><span>&minus;0.0397</span></div>
+              <figcaption data-i18n="data_caption">Part of what one enrolled face looks like in the database. These values are random, for illustration.</figcaption>
+            </figure>
           </div>
-          <div class="measurement-row" aria-hidden="true">
-            <span data-i18n="liveness">LIVENESS</span>
-            <span data-i18n="quality">QUALITY</span>
-            <span data-i18n="match">MATCH</span>
-          </div>
-        </div>
-      </section>
 
-      <section class="workflow section" id="workflow" aria-labelledby="workflow-title">
-        <div class="section-heading">
-          <h2 id="workflow-title" data-i18n="workflowTitle">One arrival. Three accountable steps.</h2>
-          <p data-i18n="workflowBody">Every check-in moves through the same explicit path, from capture to a reportable attendance event.</p>
-        </div>
-
-        <ol class="workflow-track">
-          <li>
-            <span class="step-marker" data-i18n="capture">Capture</span>
+          <div class="ledger">
             <div>
-              <h3 data-i18n="captureTitle">Confirm a usable face</h3>
-              <p data-i18n="captureBody">Image-quality checks reject poor captures before recognition begins.</p>
+              <h3 data-i18n="kept">Kept in your PostgreSQL</h3>
+              <ul>
+                <li data-i18n="kept_1">Face embeddings, tied to a person in one organization</li>
+                <li data-i18n="kept_2">Attendance records: person, kiosk, shift, time, status and match confidence</li>
+                <li data-i18n="kept_4">Attempts that matched nobody: time, kiosk and score, with no person attached</li>
+                <li data-i18n="kept_3">Corrections, with the reason and the record they replace</li>
+              </ul>
             </div>
-          </li>
-          <li>
-            <span class="step-marker" data-i18n="verify">Verify</span>
             <div>
-              <h3 data-i18n="verifyTitle">Test liveness and identity</h3>
-              <p data-i18n="verifyBody">Internal ONNX models detect spoofing and compare the face embedding.</p>
+              <h3 data-i18n="not_kept">Not kept</h3>
+              <ul>
+                <li data-i18n="not_kept_1">Enrollment photos, including those inside a bulk import</li>
+                <li data-i18n="not_kept_2">Camera frames from check-in and check-out</li>
+              </ul>
             </div>
-          </li>
-          <li>
-            <span class="step-marker" data-i18n="record">Record</span>
             <div>
-              <h3 data-i18n="recordTitle">Write the attendance event</h3>
-              <p data-i18n="recordBody">A successful check becomes an organization-scoped check-in or check-out.</p>
-            </div>
-          </li>
-        </ol>
-      </section>
-
-      <section class="architecture section" id="architecture" aria-labelledby="architecture-title">
-        <div class="architecture-copy">
-          <h2 id="architecture-title" data-i18n="architectureTitle">A deployment boundary you can explain.</h2>
-          <p data-i18n="architectureBody">
-            The web app, API, face inference, and PostgreSQL database ship as one coherent Docker Compose deployment behind your own TLS edge.
-          </p>
-          <a
-            class="text-link light-link"
-            href="https://github.com/LunarithmAI/FaceLogix#production-deployment"
-            data-i18n="deploymentGuide"
-          >Read the deployment guide</a>
-        </div>
-
-        <div class="system-map" aria-label="FaceLogix system architecture" data-i18n-aria-label="systemArchitecture">
-          <div class="map-node map-device">
-            <span class="node-type" data-i18n="device">Device</span>
-            <strong>React PWA</strong>
-            <small data-i18n="devicePlatforms">Desktop, tablet, mobile</small>
-          </div>
-          <div class="map-connector"><span data-i18n="sameOrigin">Same origin</span></div>
-          <div class="map-node map-api">
-            <span class="node-type" data-i18n="application">Application</span>
-            <strong>FastAPI</strong>
-            <small data-i18n="applicationFunctions">Auth, roles, attendance</small>
-          </div>
-          <div class="map-split">
-            <div class="map-node">
-              <span class="node-type" data-i18n="inference">Inference</span>
-              <strong>ONNX models</strong>
-              <small data-i18n="inferenceFunctions">Detection, match, liveness</small>
-            </div>
-            <div class="map-node">
-              <span class="node-type" data-i18n="state">State</span>
-              <strong>PostgreSQL</strong>
-              <small data-i18n="stateFunctions">pgvector and records</small>
+              <h3 data-i18n="where">Where the processing happens</h3>
+              <ul>
+                <li data-i18n="where_1">In a face service that runs beside the API on your server and is not exposed to the internet</li>
+                <li data-i18n="where_2">No image or embedding is sent to a cloud recognition service</li>
+              </ul>
             </div>
           </div>
+
+          <p class="caution" data-i18n="caution">An embedding is still biometric data. It lives in your database and in every backup of it, so protect both.</p>
         </div>
       </section>
 
-      <section class="privacy section" id="privacy" aria-labelledby="privacy-title">
-        <div class="privacy-statement">
-          <h2 id="privacy-title" data-i18n="privacyTitle">Images in. Embeddings out.</h2>
-          <p data-i18n="privacyBody">Enrollment images are converted to face embeddings and are not retained.</p>
-        </div>
+      <section class="section" id="operators" aria-labelledby="operators-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="operators-title" data-i18n="operators_title">For whoever gets asked “who is in today?”</h2>
+            <p data-i18n="operators_body">The dashboard answers that first: who has arrived, who is late, and who was due and is not here. Everything needed to keep the answer right sits behind it.</p>
+          </div>
 
-        <div class="retention-diagram" aria-label="Face enrollment data flow" data-i18n-aria-label="enrollmentDataFlow">
-          <div class="retention-item source-item">
-            <span data-i18n="enrollmentInput">Enrollment input</span>
-            <strong>JPEG or PNG</strong>
-            <small data-i18n="inputChecks">Quality and liveness checked</small>
-          </div>
-          <div class="retention-path">
-            <span class="path-line"></span>
-            <strong data-i18n="transform">Transform</strong>
-          </div>
-          <div class="retention-item destination-item">
-            <span data-i18n="storedRepresentation">Stored representation</span>
-            <strong data-i18n="faceEmbedding">Face embedding</strong>
-            <small data-i18n="organizationScoped">Organization scoped</small>
-          </div>
-          <div class="discard-note">
-            <span data-i18n="sourceImage">Source image</span>
-            <strong data-i18n="notRetained">Not retained</strong>
+          <figure class="shot">
+            <picture>
+              <source
+                media="(max-width: 40rem)"
+                srcset="./assets/dashboard-mobile.webp"
+                data-src-vi="./assets/dashboard-mobile-vi.webp"
+                width="860"
+                height="1108"
+              />
+              <img
+                src="./assets/dashboard.webp"
+                data-src-vi="./assets/dashboard-vi.webp"
+                width="2880"
+                height="1416"
+                loading="lazy"
+                decoding="async"
+                alt="FaceLogix dashboard: 44 of 54 scheduled people have checked in, 41 on time, 3 late, 10 not checked in, next to average check-in times and active devices."
+                data-i18n-alt="shot_alt"
+              />
+            </picture>
+            <figcaption data-i18n="shot_caption">The FaceLogix dashboard, filled with a sample organization.</figcaption>
+          </figure>
+
+          <dl class="features">
+            <div>
+              <dt data-i18n="f_people">People</dt>
+              <dd data-i18n="f_people_body">Admin, manager and member roles. Managers only see the units assigned to them.</dd>
+            </div>
+            <div>
+              <dt data-i18n="f_units">Units</dt>
+              <dd data-i18n="f_units_body">Departments or classes, each with its own people and shift.</dd>
+            </div>
+            <div>
+              <dt data-i18n="f_shifts">Shifts</dt>
+              <dd data-i18n="f_shifts_body">Start, end and weekdays, with separate grace for arriving late and leaving early. Night shifts can cross midnight.</dd>
+            </div>
+            <div>
+              <dt data-i18n="f_calendar">Calendar</dt>
+              <dd data-i18n="f_calendar_body">Holidays and extra working days, for everyone or for a single unit.</dd>
+            </div>
+            <div>
+              <dt data-i18n="f_devices">Devices</dt>
+              <dd data-i18n="f_devices_body">Every kiosk has its own credential. Deactivate a lost tablet and it can no longer record anyone.</dd>
+            </div>
+            <div>
+              <dt data-i18n="f_corrections">Corrections</dt>
+              <dd data-i18n="f_corrections_body">Fix a wrong record by giving a reason. The original stays in the history.</dd>
+            </div>
+          </dl>
+
+          <div class="files">
+            <div>
+              <h3 data-i18n="import_title">Bring people in with one ZIP</h3>
+              <p data-i18n="import_body">Up to 100 people per import. You see invalid rows and existing people before anything is saved, and choose skip or replace for each match. If one row or face fails, nobody is changed.</p>
+              <div class="code" tabindex="0" role="region" aria-label="Example people.csv" data-i18n-label="import_example"><pre><b>people.csv</b>external_id,name,image_1,department
+E-014,Hana Sato,photos/hana.jpg,Warehouse
+E-015,Jonas Keller,photos/jonas.jpg,Office</pre></div>
+            </div>
+            <div>
+              <h3 data-i18n="export_title">Take the records out as CSV</h3>
+              <p data-i18n="export_body">One row for each check-in or check-out in the dates you pick, ready to open in a spreadsheet. These are some of the columns.</p>
+              <div class="code" tabindex="0" role="region" aria-label="Example attendance export" data-i18n-label="export_example"><pre><b>attendance_2026-08-03_2026-08-07.csv</b>Name,Shift,Schedule Date,Type,Status
+Hana Sato,Afternoon,2026-08-04,check_in,on_time
+Priya Nair,Office hours,2026-08-04,check_in,late</pre></div>
+            </div>
           </div>
         </div>
       </section>
 
-      <section class="operations section" aria-labelledby="operations-title">
-        <div class="section-heading operations-heading">
-          <h2 id="operations-title" data-i18n="operationsTitle">Built around the whole attendance loop.</h2>
-          <p data-i18n="operationsBody">From initial enrollment to exports, the operational tools live beside the verification system.</p>
-        </div>
+      <section class="section deploy" id="deploy" aria-labelledby="deploy-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="deploy-title" data-i18n="deploy_title">It runs on one machine that you control.</h2>
+            <p data-i18n="deploy_body">Everything ships as Docker Compose services. PostgreSQL is the only part that holds state, and in production only ports 80 and 443 are open.</p>
+          </div>
 
-        <div class="capability-ledger">
-          <article>
-            <span data-i18n="people">People</span>
-            <h3 data-i18n="peopleTitle">Organization-scoped access</h3>
-            <p data-i18n="peopleBody">Users, roles, profiles, and elevated-account safeguards.</p>
-          </article>
-          <article>
-            <span data-i18n="enrollment">Enrollment</span>
-            <h3 data-i18n="enrollmentTitle">Atomic bulk import</h3>
-            <p data-i18n="enrollmentBody">Preview up to 100 people, resolve conflicts, then commit once.</p>
-          </article>
-          <article>
-            <span data-i18n="devices">Devices</span>
-            <h3 data-i18n="devicesTitle">Revocable credentials</h3>
-            <p data-i18n="devicesBody">Provision attendance devices without permanent shared secrets.</p>
-          </article>
-          <article>
-            <span data-i18n="records">Records</span>
-            <h3 data-i18n="recordsTitle">Check-in and check-out</h3>
-            <p data-i18n="recordsBody">Review attendance across the organization and individual people.</p>
-          </article>
-          <article>
-            <span data-i18n="reporting">Reporting</span>
-            <h3 data-i18n="reportingTitle">Spreadsheet-ready exports</h3>
-            <p data-i18n="reportingBody">Export attendance as CSV for downstream reporting workflows.</p>
-          </article>
-        </div>
-      </section>
+          <div class="deploy-grid">
+            <div class="local">
+              <h3 data-i18n="local_title">Try it on your computer</h3>
+              <p data-i18n="local_body">You need Docker with Compose v2, curl, at least 8 GB of RAM and 2 GB of free disk.</p>
+              <div class="command">
+                <pre tabindex="0"><code>git clone https://github.com/LunarithmAI/FaceLogix.git
+cd FaceLogix
+./scripts/dev-setup.sh</code></pre>
+                <button type="button" class="copy" hidden data-i18n="copy">Copy</button>
+              </div>
+              <p data-i18n="local_after">The script builds the images, downloads and verifies the face models, applies migrations and waits until every service is ready. Then open <code>https://localhost:5173</code> and accept the local certificate.</p>
 
-      <section class="closing section" aria-labelledby="closing-title">
-        <div>
-          <h2 id="closing-title" data-i18n="closingTitle">Inspect every layer.</h2>
-          <p data-i18n="closingBody">FaceLogix is MIT licensed. Review the architecture, deployment scripts, inference pipeline, and application code on GitHub.</p>
+              <div class="stack">
+                <h3 data-i18n="stack_title">What it is built with</h3>
+                <dl>
+                  <div><dt data-i18n="s_web">Web app</dt><dd>React 19, TypeScript, Tailwind CSS 4</dd></div>
+                  <div><dt>API</dt><dd>FastAPI, Python 3.11</dd></div>
+                  <div><dt data-i18n="s_face">Face models</dt><dd>SCRFD, ArcFace, MiniFASNet (ONNX)</dd></div>
+                  <div><dt data-i18n="s_db">Database</dt><dd>PostgreSQL 16, pgvector</dd></div>
+                  <div><dt data-i18n="s_edge">Edge</dt><dd>Nginx, TLS</dd></div>
+                  <div><dt data-i18n="s_runtime">Runtime</dt><dd>Docker Compose v2</dd></div>
+                </dl>
+              </div>
+            </div>
+
+            <div class="production">
+              <h3 data-i18n="prod_title">Put it in production</h3>
+              <ol>
+                <li>
+                  <p data-i18n="prod_1">Generate the secrets file for your domain.</p>
+                  <div class="command">
+                    <pre tabindex="0"><code>./scripts/generate_secrets.sh \
+  --domain attendance.example.com \
+  --release-tag local \
+  --output-file docker/.env</code></pre>
+                    <button type="button" class="copy" hidden data-i18n="copy">Copy</button>
+                  </div>
+                </li>
+                <li>
+                  <p data-i18n="prod_2">Copy in the TLS certificate and key you already manage.</p>
+                  <div class="command">
+                    <pre tabindex="0"><code>docker/nginx/ssl/fullchain.pem
+docker/nginx/ssl/privkey.pem</code></pre>
+                  </div>
+                </li>
+                <li>
+                  <p data-i18n="prod_3">Deploy. The script verifies a database backup before it migrates, and only finishes when every service reports ready.</p>
+                  <div class="command">
+                    <pre tabindex="0"><code>./scripts/deploy.sh</code></pre>
+                    <button type="button" class="copy" hidden data-i18n="copy">Copy</button>
+                  </div>
+                </li>
+              </ol>
+              <p data-i18n="prod_after">Plan for a maintenance window: a deployment stops the app while it migrates. <code>deploy.sh --rollback</code> returns to the previous release, and <code>backup.sh</code> writes a compressed backup with a checksum.</p>
+              <p><a class="link" href="https://github.com/LunarithmAI/FaceLogix#production-deployment" data-i18n="guide">Read the full deployment guide</a></p>
+            </div>
+          </div>
         </div>
-        <a class="button button-dark" href="https://github.com/LunarithmAI/FaceLogix" data-i18n="openRepository">Open the repository</a>
       </section>
     </main>
 
     <footer class="site-footer">
-      <a class="wordmark" href="#top">
-        <span class="wordmark-mark" aria-hidden="true"><span></span></span>
-        <span>FaceLogix</span>
-      </a>
-      <p data-i18n="footerTagline">Self-hosted attendance verification.</p>
-      <a href="https://github.com/LunarithmAI/FaceLogix/blob/main/LICENSE" data-i18n="license">MIT License</a>
+      <div class="wrap">
+        <div class="closing">
+          <h2 data-i18n="closing_title">Read the code before you trust it with faces.</h2>
+          <div>
+            <p data-i18n="closing_body">The app, the face pipeline and the deployment scripts are all in one repository under the MIT License.</p>
+            <a class="button" href="https://github.com/LunarithmAI/FaceLogix" data-i18n="github">View on GitHub</a>
+          </div>
+        </div>
+        <div class="footer-line">
+          <span class="brand"><img src="./assets/favicon.svg" width="28" height="28" alt="" /><span>FaceLogix</span></span>
+          <a href="https://github.com/LunarithmAI/FaceLogix/blob/main/LICENSE" data-i18n="license">MIT License</a>
+          <a href="https://github.com/LunarithmAI/FaceLogix#readme" data-i18n="docs">Documentation</a>
+          <a href="https://github.com/LunarithmAI/FaceLogix/issues" data-i18n="issues">Report an issue</a>
+        </div>
+      </div>
     </footer>
+    <p class="visually-hidden" id="announcer" role="status"></p>
   </body>
 </html>

@@ -1,157 +1,121 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  UsersIcon,
-  DeviceTabletIcon,
-  ClipboardDocumentCheckIcon,
-  ExclamationTriangleIcon,
-  ArrowTrendingUpIcon,
-  ArrowTrendingDownIcon,
-} from '@heroicons/react/24/outline';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
+import { Link } from 'react-router';
+import { DayTrackPanel } from '@/components/dashboard/DayTrackPanel';
+import { MissingPanel } from '@/components/dashboard/MissingPanel';
+import { PresencePanel } from '@/components/dashboard/PresencePanel';
+import { WeekPanel } from '@/components/dashboard/WeekPanel';
 import { AttendanceList } from '@/components/attendance/AttendanceList';
+import { Card } from '@/components/ui/Card';
 import { Loading } from '@/components/ui/Loading';
-import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { StatCard } from '@/components/ui/StatCard';
+import { ErrorState } from '@/components/ui/StateMessage';
 import { reportsApi } from '@/services/reports';
+import { shiftsApi } from '@/services/shifts';
 import { queryKeys } from '@/lib/queryClient';
 import { translate as t } from '@/i18n';
+import { minutesOnDay, shiftWindow } from '@/utils/timeTrack';
+import { formatDisplayDate } from '@/utils/date';
+
+const REFRESH_INTERVAL = 60_000;
 
 export function DashboardPage() {
-  const {
-    data: stats,
-    isPending,
-    error,
-    refetch,
-  } = useQuery({
+  const statsQuery = useQuery({
     queryKey: queryKeys.dashboard,
     queryFn: ({ signal }) => reportsApi.getDashboardStats(signal),
+    refetchInterval: REFRESH_INTERVAL,
+  });
+  const today = statsQuery.data?.today;
+  const rosterQuery = useQuery({
+    queryKey: ['attendance', 'daily', today?.date, '', ''],
+    queryFn: ({ signal }) =>
+      reportsApi.getDailyAttendance(today?.date ?? '', undefined, undefined, signal),
+    enabled: today !== undefined && today.total_employees > 0,
+    refetchInterval: REFRESH_INTERVAL,
+  });
+  const shiftsQuery = useQuery({
+    queryKey: ['shifts', { includeInactive: true }],
+    queryFn: ({ signal }) => shiftsApi.list(true, signal),
+    enabled: today !== undefined && today.total_employees > 0,
   });
 
-  if (isPending) {
+  if (statsQuery.isPending) {
+    return <Loading className="py-24" text={t('Loading dashboard...')} />;
+  }
+
+  if (statsQuery.error !== null) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <Loading size="lg" text={t('Loading dashboard...')} />
-      </div>
+      <Card>
+        <ErrorState
+          message={t(statsQuery.error.message)}
+          onRetry={() => void statsQuery.refetch()}
+        />
+      </Card>
     );
   }
 
-  if (error !== null) {
-    return (
-      <div className="py-12 text-center" role="alert">
-        <ExclamationTriangleIcon className="mx-auto mb-4 h-12 w-12 text-red-500" aria-hidden="true" />
-        <p className="text-red-700">{t(error.message)}</p>
-        <Button
-          type="button"
-          variant="secondary"
-          className="mt-4"
-          onClick={() => void refetch()}
-        >
-          {t('Try again')}
-        </Button>
-      </div>
-    );
-  }
+  const stats = statsQuery.data;
+  const now = minutesOnDay(new Date(), stats.today.date);
+  const shifts = shiftsQuery.data ?? [];
+  const roster = rosterQuery.data?.users ?? [];
+  const shiftsById = new Map(shifts.map((shift) => [shift.id, shift]));
 
-  const today = stats.today;
-  const attendanceRate =
-    today.total_employees > 0
-      ? Math.round((today.checked_in / today.total_employees) * 100)
-      : 0;
-
-  const summaryRows = [
-    { label: t('Total Employees'), value: today.total_employees, className: 'text-gray-900' },
-    { label: t('Checked In'), value: today.checked_in, className: 'text-green-700' },
-    { label: t('Checked Out'), value: today.checked_out, className: 'text-primary-700' },
-    { label: t('Absent'), value: today.absent, className: 'text-red-700' },
-    { label: t('Late Arrivals'), value: today.late_arrivals, className: 'text-yellow-700' },
-  ];
+  // The API counts everyone without a check-in as absent, including people whose shift
+  // has not started yet. Operators need those two groups apart.
+  const notIn = roster.filter((person) => person.scheduled && person.check_in === null);
+  const dueLater = notIn.filter((person) => {
+    const shift = person.shift_id === null ? undefined : shiftsById.get(person.shift_id);
+    return shift !== undefined && shiftWindow(shift).start + shift.late_grace_minutes > now;
+  });
+  const missing = notIn.filter((person) => !dueLater.includes(person));
+  const rosterReady = rosterQuery.data !== undefined && shiftsQuery.data !== undefined;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t('Dashboard')}
-        description={t("Welcome back! Here's today's overview.")}
-      />
+    <div className="space-y-5">
+      <PageHeader title={t('Dashboard')} description={formatDisplayDate(stats.today.date)} />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
-        <StatCard label={t('Total Users')} value={stats.total_users} icon={UsersIcon} />
-        <StatCard
-          label={t('Active Devices')}
-          value={stats.active_devices}
-          icon={DeviceTabletIcon}
-          tone="neutral"
-        />
-        <StatCard
-          label={t("Today's Check-ins")}
-          value={today.checked_in}
-          icon={ClipboardDocumentCheckIcon}
-          tone="success"
-        />
-        <StatCard
-          label={t('Attendance Rate')}
-          value={`${attendanceRate}%`}
-          icon={attendanceRate >= 80 ? ArrowTrendingUpIcon : ArrowTrendingDownIcon}
-          tone={attendanceRate >= 80 ? 'success' : 'warning'}
-        />
-      </div>
+      <PresencePanel stats={stats} dueLater={rosterReady ? dueLater.length : 0} />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("Today's Summary")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="divide-y divide-gray-100">
-              {summaryRows.map((row) => (
-                <div key={row.label} className="flex items-center justify-between py-2.5">
-                  <dt className="text-gray-600">{row.label}</dt>
-                  <dd className={`font-semibold tabular-nums ${row.className}`}>{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </CardContent>
+      {stats.today.total_employees > 0 && (
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+          <div className="xl:col-span-2">
+            <DayTrackPanel
+              roster={roster}
+              shifts={shifts}
+              day={stats.today.date}
+              now={now}
+              isPending={rosterQuery.isPending || shiftsQuery.isPending}
+              error={rosterQuery.error ?? shiftsQuery.error}
+            />
+          </div>
+          <MissingPanel
+            missing={missing}
+            dueLater={dueLater}
+            shiftsById={shiftsById}
+            isPending={rosterQuery.isPending || shiftsQuery.isPending}
+            hasError={rosterQuery.error !== null || shiftsQuery.error !== null}
+          />
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
+        <Card padding="none" className="overflow-hidden xl:col-span-2">
+          <div className="flex items-center justify-between border-b border-border px-5 py-4">
+            <h2 className="font-semibold">{t('Recent Activity')}</h2>
+            <Link
+              to="/admin/attendance"
+              className="text-sm font-medium text-primary-700 hover:underline"
+            >
+              {t('View all')}
+            </Link>
+          </div>
+          <AttendanceList
+            logs={stats.recent_activity}
+            emptyMessage={t('No recent activity')}
+            showSchedule={false}
+          />
         </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('Quick Stats')}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="divide-y divide-gray-100">
-              <div className="flex items-center justify-between py-2.5">
-                <dt className="text-gray-600">{t('Pending Face Enrollments')}</dt>
-                <dd className="font-semibold tabular-nums text-yellow-700">
-                  {stats.pending_enrollments}
-                </dd>
-              </div>
-              {today.average_check_in_time && (
-                <div className="flex items-center justify-between py-2.5">
-                  <dt className="text-gray-600">{t('Avg Check-in Time')}</dt>
-                  <dd className="font-semibold tabular-nums text-gray-900">
-                    {today.average_check_in_time}
-                  </dd>
-                </div>
-              )}
-              {today.average_check_out_time && (
-                <div className="flex items-center justify-between py-2.5">
-                  <dt className="text-gray-600">{t('Avg Check-out Time')}</dt>
-                  <dd className="font-semibold tabular-nums text-gray-900">
-                    {today.average_check_out_time}
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </CardContent>
-        </Card>
+        <WeekPanel />
       </div>
-
-      <Card padding="none" className="overflow-hidden">
-        <CardHeader className="px-4 pt-4 sm:px-6 sm:pt-6">
-          <CardTitle>{t('Recent Activity')}</CardTitle>
-        </CardHeader>
-        <AttendanceList logs={stats.recent_activity} emptyMessage={t('No recent activity')} />
-      </Card>
     </div>
   );
 }

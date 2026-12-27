@@ -15,6 +15,8 @@ import type {
 } from '@/types/user';
 
 const USERS_BASE = '/users';
+// A full package holds up to 100 people whose photos are each checked by the face service.
+const IMPORT_TIMEOUT = 5 * 60_000;
 
 export const usersApi = {
   async list(params: UserListParams = {}, signal?: AbortSignal): Promise<UserListResponse> {
@@ -60,7 +62,7 @@ export const usersApi = {
   },
 
   async getUnitAssignments(userId: string): Promise<UnitAssignment[]> {
-    const response = await api.get<UnitAssignment[]>(`${USERS_BASE}/${userId}/unit-assignment`);
+    const response = await api.get<UnitAssignment[]>(`${USERS_BASE}/${userId}/unit-assignments`);
     return response.data;
   },
 
@@ -77,7 +79,7 @@ export const usersApi = {
   },
 
   async getShiftAssignments(userId: string): Promise<ShiftAssignment[]> {
-    const response = await api.get<ShiftAssignment[]>(`${USERS_BASE}/${userId}/shift-assignment`);
+    const response = await api.get<ShiftAssignment[]>(`${USERS_BASE}/${userId}/shift-assignments`);
     return response.data;
   },
 
@@ -96,7 +98,9 @@ export const usersApi = {
   async previewImport(packageFile: File): Promise<UserImportPreview> {
     const formData = new FormData();
     formData.append('package', packageFile);
-    const response = await api.post<UserImportPreview>(`${USERS_BASE}/import/preview`, formData);
+    const response = await api.post<UserImportPreview>(`${USERS_BASE}/import/preview`, formData, {
+      timeout: IMPORT_TIMEOUT,
+    });
     return response.data;
   },
 
@@ -111,7 +115,9 @@ export const usersApi = {
       'options',
       JSON.stringify({ package_sha256: packageSha256, resolutions })
     );
-    const response = await api.post<UserImportResult>(`${USERS_BASE}/import`, formData);
+    const response = await api.post<UserImportResult>(`${USERS_BASE}/import`, formData, {
+      timeout: IMPORT_TIMEOUT,
+    });
     return response.data;
   },
 };

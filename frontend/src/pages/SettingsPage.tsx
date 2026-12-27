@@ -1,29 +1,26 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Cog6ToothIcon,
-  BuildingOfficeIcon,
-  ShieldCheckIcon,
-  ServerIcon,
-  CheckCircleIcon,
-  XCircleIcon,
-} from '@heroicons/react/24/outline';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
+import { CheckCircleIcon } from '@heroicons/react/24/outline';
+import { SettingsSection } from '@/components/system/SettingsSection';
+import { SystemStatusPanel } from '@/components/system/SystemStatusPanel';
+import { ThresholdField } from '@/components/system/ThresholdField';
+import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Loading } from '@/components/ui/Loading';
-import { Alert } from '@/components/ui/Alert';
-import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Select } from '@/components/ui/Select';
+import { ErrorState } from '@/components/ui/StateMessage';
 import { useAuthStore } from '@/stores/authStore';
-import { settingsApi, type OrgSettingsUpdate } from '@/services/settings';
+import { settingsApi } from '@/services/settings';
+import type { OrgSettings } from '@/services/settings';
 import { queryKeys } from '@/lib/queryClient';
 import { ADMIN_ROLES } from '@/types/roles';
 import { formatShortDate } from '@/utils/date';
 import { translate as t } from '@/i18n';
 
-// Timezone options
 const TIMEZONES = [
   { value: 'UTC', label: 'UTC' },
   { value: 'America/New_York', label: 'Eastern Time (ET)' },
@@ -38,361 +35,299 @@ const TIMEZONES = [
   { value: 'Asia/Singapore', label: 'Singapore (SGT)' },
   { value: 'Australia/Sydney', label: 'Sydney (AEDT)' },
 ];
-interface LocalizedMessage {
-  key: string;
-  options?: Parameters<typeof t>[1];
+
+/** Ranges and defaults from OrgSettingsData in the backend. */
+const LIVENESS = { min: 0.5, max: 0.99, defaultValue: 0.8 };
+const FACE_MATCH = { min: 0.3, max: 0.95, defaultValue: 0.75 };
+
+const SAVED_NOTE_MS = 5_000;
+
+interface FormValues {
+  name: string;
+  timezone: string;
+  settings: OrgSettings['settings'];
 }
 
+function toFormValues({ name, timezone, settings }: OrgSettings): FormValues {
+  return {
+    name,
+    timezone,
+    settings: {
+      require_liveness: settings.require_liveness,
+      liveness_threshold: settings.liveness_threshold,
+      face_match_threshold: settings.face_match_threshold,
+    },
+  };
+}
+
+function isSame(a: FormValues, b: FormValues): boolean {
+  return (
+    a.name === b.name &&
+    a.timezone === b.timezone &&
+    a.settings.require_liveness === b.settings.require_liveness &&
+    a.settings.liveness_threshold === b.settings.liveness_threshold &&
+    a.settings.face_match_threshold === b.settings.face_match_threshold
+  );
+}
+
+function clockIn(timezone: string): string | null {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date());
+  } catch {
+    return null;
+  }
+}
 
 export function SettingsPage() {
   const session = useAuthStore((state) => state.session);
-  const queryClient = useQueryClient();
-  const isAdmin =
-    session?.kind === 'user' && ADMIN_ROLES.includes(session.user.role);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<LocalizedMessage | null>(null);
-  const [isFormInitialized, setIsFormInitialized] = useState(false);
-
-  // Form state
-  const [formData, setFormData] = useState<OrgSettingsUpdate>({
-    name: '',
-    timezone: 'UTC',
-    settings: {
-      require_liveness: true,
-      liveness_threshold: 0.8,
-      face_match_threshold: 0.75,
-    },
-  });
-
+  const isAdmin = session?.kind === 'user' && ADMIN_ROLES.includes(session.user.role);
   const orgQuery = useQuery({
     queryKey: queryKeys.settings,
     queryFn: ({ signal }) => settingsApi.getOrgSettings(signal),
   });
-  const systemQuery = useQuery({
-    queryKey: queryKeys.system,
-    queryFn: ({ signal }) => settingsApi.getSystemInfo(signal),
-  });
-  const saveMutation = useMutation({
-    mutationFn: settingsApi.updateOrgSettings,
-    onMutate: () => {
-      setActionError(null);
-      setSuccessMessage(null);
-    },
-    onSuccess: (updated) => {
-      queryClient.setQueryData(queryKeys.settings, updated);
-      setSuccessMessage({ key: 'Settings saved successfully' });
-    },
-    onError: (error) => {
-      setActionError(error.message);
-    },
-  });
-  const testMutation = useMutation({
-    mutationFn: settingsApi.testFaceService,
-    onMutate: () => {
-      setActionError(null);
-      setSuccessMessage(null);
-    },
-    onSuccess: (result) => {
-      setSuccessMessage({ key: 'Face service is online (latency: {{latency}}ms)', options: { latency: result.latency_ms } });
-    },
-    onError: () => {
-      setActionError('Face service is not responding');
-    },
-  });
-  const orgSettings = orgQuery.data ?? null;
-  const systemInfo = systemQuery.data ?? null;
-  const queryError = orgQuery.error ?? systemQuery.error;
-  const error = actionError ?? queryError?.message ?? null;
-
-  useEffect(() => {
-    if (orgSettings === null) {
-      return;
-    }
-    setFormData({
-      name: orgSettings.name,
-      timezone: orgSettings.timezone,
-      settings: { ...orgSettings.settings },
-    });
-    setIsFormInitialized(true);
-  }, [orgSettings]);
-
-  const handleSave = () => {
-    if (isAdmin) {
-      saveMutation.mutate(formData);
-    }
-  };
-
-  const handleInputChange = (field: keyof OrgSettingsUpdate, value: string) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const handleSettingsChange = (field: string, value: string | number | boolean) => {
-    setFormData((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, [field]: value },
-    }));
-  };
-
-  const testFaceService = () => {
-    if (isAdmin) {
-      testMutation.mutate();
-    }
-  };
-
-  if (orgQuery.error !== null || (!orgQuery.isPending && orgSettings === null)) {
-    return (
-      <div className="p-6 text-center text-red-700" role="alert">
-        <p>{t(orgQuery.error?.message ?? 'Organization settings are unavailable')}</p>
-        <Button className="mt-4" onClick={() => void orgQuery.refetch()}>
-          {t('Try again')}
-        </Button>
-      </div>
-    );
-  }
-
-  if (orgQuery.isPending || systemQuery.isPending || !isFormInitialized) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loading size="lg" text={t('Loading settings...')} />
-      </div>
-    );
-  }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title={t('Settings')}
-        description={t('Manage organization and system settings')}
-        actions={
-          isAdmin ? (
-            <Button onClick={handleSave} isLoading={saveMutation.isPending}>
-              {t('Save Changes')}
-            </Button>
-          ) : undefined
-        }
+        description={t('Organization details, face recognition rules and system status')}
       />
-
-      {error && <Alert>{t(error)}</Alert>}
-      {successMessage && (
-        <Alert variant="success">{t(successMessage.key, successMessage.options)}</Alert>
-      )}
-
       {!isAdmin && (
         <Alert variant="warning">
           {t('You have read-only access. Contact an administrator to make changes.')}
         </Alert>
       )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Organization Settings */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BuildingOfficeIcon className="w-5 h-5 text-gray-500" aria-hidden="true" />
-              {t('Organization')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <Input
-                label={t('Organization Name')}
-                value={formData.name || ''}
-                onChange={(e) => handleInputChange('name', e.target.value)}
-                disabled={!isAdmin}
-              />
-              <Select
-                id="organization-timezone"
-                label={t('Timezone')}
-                value={formData.timezone}
-                onChange={(e) => handleInputChange('timezone', e.target.value)}
-                disabled={!isAdmin}
-              >
-                {TIMEZONES.map((tz) => (
-                  <option key={tz.value} value={tz.value}>
-                    {t(tz.label)}
-                  </option>
-                ))}
-              </Select>
-              {orgSettings && (
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-gray-100 pt-4 text-sm">
-                  <dt className="text-gray-500">{t('Slug')}</dt>
-                  <dd className="font-mono text-gray-900">{orgSettings.slug}</dd>
-                  <dt className="text-gray-500">{t('Created')}</dt>
-                  <dd className="text-gray-900">{formatShortDate(orgSettings.created_at)}</dd>
-                </dl>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-
-        {/* Security Settings */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ShieldCheckIcon className="w-5 h-5 text-gray-500" aria-hidden="true" />
-              {t('Security & Verification')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  checked={formData.settings?.require_liveness ?? true}
-                  onChange={(e) => handleSettingsChange('require_liveness', e.target.checked)}
-                  disabled={!isAdmin}
-                  className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-primary-600"
-                />
-                <div>
-                  <span className="text-sm font-medium text-gray-700">{t('Require Liveness Detection')}</span>
-                  <p className="text-xs text-gray-500">{t('Prevents photo/video spoofing attacks')}</p>
-                </div>
-              </label>
-
-              <div>
-                <label
-                  htmlFor="liveness-threshold"
-                  className="block text-sm font-medium text-gray-700 mb-1"
-                >
-                  {t('Liveness Threshold ({{percent}}%)', { percent: ((formData.settings?.liveness_threshold ?? 0.8) * 100).toFixed(0) })}
-                </label>
-                <input
-                  id="liveness-threshold"
-                  type="range"
-                  min="0.5"
-                  max="0.99"
-                  step="0.01"
-                  value={formData.settings?.liveness_threshold ?? 0.8}
-                  onChange={(e) => handleSettingsChange('liveness_threshold', parseFloat(e.target.value))}
-                  disabled={!isAdmin}
-                  className="w-full cursor-pointer accent-primary-600 disabled:cursor-not-allowed"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="face-match-threshold"
-                  className="block text-sm font-medium text-gray-700 mb-1"
-                >
-                  {t('Face Match Threshold ({{percent}}%)', { percent: ((formData.settings?.face_match_threshold ?? 0.75) * 100).toFixed(0) })}
-                </label>
-                <input
-                  id="face-match-threshold"
-                  type="range"
-                  min="0.3"
-                  max="0.95"
-                  step="0.05"
-                  value={formData.settings?.face_match_threshold ?? 0.75}
-                  onChange={(e) => handleSettingsChange('face_match_threshold', parseFloat(e.target.value))}
-                  disabled={!isAdmin}
-                  className="w-full cursor-pointer accent-primary-600 disabled:cursor-not-allowed"
-                />
-                <div className="flex justify-between text-xs text-gray-500 mt-1">
-                  <span>{t('More lenient')}</span>
-                  <span>{t('More strict')}</span>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* System Information */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ServerIcon className="w-5 h-5 text-gray-500" aria-hidden="true" />
-              {t('System Status')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {systemInfo ? (
-                <>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600">{t('Version')}</span>
-                    <span className="font-medium">{systemInfo.version}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600">{t('Environment')}</span>
-                    <Badge>{systemInfo.environment}</Badge>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600">{t('Database')}</span>
-                    <span className={`flex items-center gap-1 ${
-                      systemInfo.database_status === 'connected' ? 'text-green-700' : 'text-red-700'
-                    }`}>
-                      {systemInfo.database_status === 'connected' ? (
-                        <CheckCircleIcon className="w-4 h-4" aria-hidden="true" />
-                      ) : (
-                        <XCircleIcon className="w-4 h-4" aria-hidden="true" />
-                      )}
-                      {t(systemInfo.database_status)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600">{t('Face Service')}</span>
-                    <span className={`flex items-center gap-1 ${
-                      systemInfo.face_service_status === 'online' ? 'text-green-700' : 
-                      systemInfo.face_service_status === 'offline' ? 'text-red-700' : 'text-gray-600'
-                    }`}>
-                      {systemInfo.face_service_status === 'online' ? (
-                        <CheckCircleIcon className="w-4 h-4" aria-hidden="true" />
-                      ) : systemInfo.face_service_status === 'offline' ? (
-                        <XCircleIcon className="w-4 h-4" aria-hidden="true" />
-                      ) : null}
-                      {t(systemInfo.face_service_status)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600">{t('Total Users')}</span>
-                    <span className="font-medium">{systemInfo.total_users}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600">{t('Total Devices')}</span>
-                    <span className="font-medium">{systemInfo.total_devices}</span>
-                  </div>
-                  {isAdmin && (
-                    <Button
-                      variant="secondary"
-                      onClick={testFaceService}
-                      isLoading={testMutation.isPending}
-                      className="w-full mt-2"
-                    >
-                      {t('Test Face Service')}
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <div className="text-center py-4">
-                  <p className="text-gray-500">{t('System info not available')}</p>
-                  <p className="text-sm text-gray-400 mt-1">
-                    {t('Settings endpoints may not be configured')}
-                  </p>
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_23rem]">
+        {orgQuery.isPending ? (
+          <Card>
+            <Loading className="py-24" text={t('Loading settings...')} />
+          </Card>
+        ) : orgQuery.data === undefined ? (
+          <Card>
+            <ErrorState
+              message={t(orgQuery.error?.message ?? 'Organization settings are unavailable')}
+              onRetry={() => void orgQuery.refetch()}
+            />
+          </Card>
+        ) : (
+          <OrgSettingsForm org={orgQuery.data} isAdmin={isAdmin} />
+        )}
+        <SystemStatusPanel canTest={isAdmin} />
       </div>
-
-      {/* Feature Info */}
-      <Card>
-        <CardContent>
-          <div className="flex items-start gap-4 py-2">
-            <div className="p-2 bg-primary-100 rounded-lg">
-              <Cog6ToothIcon className="w-6 h-6 text-primary-600" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 className="font-medium text-gray-900">{t('About Settings')}</h3>
-              <p className="text-sm text-gray-500 mt-1">
-                {t('These settings affect how FaceLogix operates for your organization. Changes to work hours and thresholds will apply to all future attendance records. Security settings affect the face recognition verification process.')}
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
     </div>
+  );
+}
+
+function OrgSettingsForm({ org, isAdmin }: { org: OrgSettings; isAdmin: boolean }) {
+  const queryClient = useQueryClient();
+  // Only unsaved edits live here, so a background refetch never overwrites them.
+  const [draft, setDraft] = useState<FormValues | null>(null);
+  const [isSavedNoteVisible, setIsSavedNoteVisible] = useState(false);
+  const saveMutation = useMutation({
+    mutationFn: settingsApi.updateOrgSettings,
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.settings, updated);
+      setDraft(null);
+      setIsSavedNoteVisible(true);
+    },
+  });
+
+  useEffect(() => {
+    if (!isSavedNoteVisible) return;
+    const timer = window.setTimeout(() => setIsSavedNoteVisible(false), SAVED_NOTE_MS);
+    return () => window.clearTimeout(timer);
+  }, [isSavedNoteVisible]);
+
+  const saved = toFormValues(org);
+  const values = draft ?? saved;
+  const { settings } = values;
+  const isDirty = !isSame(values, saved);
+  const isLocked = !isAdmin || saveMutation.isPending;
+  const nameError = values.name.trim() === '' ? t('Name is required') : undefined;
+
+  const change = (patch: Partial<FormValues>) => {
+    setIsSavedNoteVisible(false);
+    setDraft({ ...values, ...patch });
+  };
+  const changeSettings = (patch: Partial<FormValues['settings']>) =>
+    change({ settings: { ...settings, ...patch } });
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (isAdmin && isDirty && nameError === undefined) {
+      saveMutation.mutate({ ...values, name: values.name.trim() });
+    }
+  };
+
+  const discard = () => {
+    setDraft(null);
+    saveMutation.reset();
+  };
+
+  const timezones = TIMEZONES.some((zone) => zone.value === org.timezone)
+    ? TIMEZONES
+    : [{ value: org.timezone, label: org.timezone }, ...TIMEZONES];
+  const localTime = clockIn(values.timezone);
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="min-w-0 space-y-5">
+      <Card padding="none" className="divide-y divide-border">
+        <SettingsSection
+          title={t('Organization')}
+          description={t('The name people see, and the clock that attendance is measured against.')}
+        >
+          <div className="grid gap-x-12 gap-y-5 md:grid-cols-2 2xl:gap-x-16">
+            <Input
+              label={t('Organization name')}
+              value={values.name}
+              onChange={(event) => change({ name: event.target.value })}
+              error={nameError}
+              maxLength={255}
+              disabled={isLocked}
+            />
+            <Select
+              label={t('Timezone')}
+              value={values.timezone}
+              onChange={(event) => change({ timezone: event.target.value })}
+              helperText={
+                localTime === null
+                  ? undefined
+                  : t('It is now {{time}} there. Shift hours and attendance days follow this clock.', {
+                      time: localTime,
+                    })
+              }
+              disabled={isLocked}
+            >
+              {timezones.map((zone) => (
+                <option key={zone.value} value={zone.value}>
+                  {t(zone.label)}
+                </option>
+              ))}
+            </Select>
+            <dl className="contents text-sm">
+              <div>
+                <dt className="text-gray-500">{t('Organization sign-in name')}</dt>
+                <dd className="mt-0.5 select-all font-medium text-gray-900">{org.slug}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">{t('Created')}</dt>
+                <dd className="mt-0.5 font-medium text-gray-900">
+                  {formatShortDate(org.created_at)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          title={t('Face verification')}
+          description={t(
+            'Applies to every check-in on a kiosk and to face enrollment, from the moment you save.'
+          )}
+        >
+          <label className="flex cursor-pointer items-start gap-3 has-disabled:cursor-default">
+            <input
+              type="checkbox"
+              checked={settings.require_liveness}
+              onChange={(event) => changeSettings({ require_liveness: event.target.checked })}
+              disabled={isLocked}
+              className="mt-0.5 h-4 w-4 accent-primary-600"
+            />
+            <span>
+              <span className="block text-sm font-medium text-gray-800">
+                {t('Require a live person')}
+              </span>
+              <span className="mt-0.5 block text-sm text-gray-500">
+                {t('Rejects photos and screens held up to the camera.')}
+              </span>
+            </span>
+          </label>
+          {!settings.require_liveness && (
+            <Alert variant="warning" className="mt-4">
+              {t('Without this check, anyone can check in for a colleague with a photo.')}
+            </Alert>
+          )}
+
+          <div className="mt-6 grid gap-x-12 gap-y-8 border-t border-border pt-6 md:grid-cols-2 2xl:gap-x-16">
+            <ThresholdField
+              {...LIVENESS}
+              label={t('Liveness threshold')}
+              accessibleLabel={t('Liveness Threshold ({{percent}}%)', {
+                percent: Math.round(settings.liveness_threshold * 100),
+              })}
+              description={
+                settings.require_liveness
+                  ? t('How sure the check must be that a real person is in front of the camera.')
+                  : t('Not used while the live person check is off.')
+              }
+              lowerEffect={t('Fewer retries, easier to fool with a photo')}
+              higherEffect={t('Harder to fool, more real people asked to retry')}
+              value={settings.liveness_threshold}
+              disabled={isLocked || !settings.require_liveness}
+              onChange={(value) => changeSettings({ liveness_threshold: value })}
+            />
+            <ThresholdField
+              {...FACE_MATCH}
+              label={t('Face match threshold')}
+              accessibleLabel={t('Face Match Threshold ({{percent}}%)', {
+                percent: Math.round(settings.face_match_threshold * 100),
+              })}
+              description={t('How closely a face must resemble the enrolled photos to be recognized.')}
+              lowerEffect={t('Recognizes more people, may pick the wrong one')}
+              higherEffect={t('Fewer mix-ups, more people not recognized')}
+              value={settings.face_match_threshold}
+              disabled={isLocked}
+              onChange={(value) => changeSettings({ face_match_threshold: value })}
+            />
+          </div>
+        </SettingsSection>
+      </Card>
+
+      {isAdmin && (isDirty || isSavedNoteVisible) && (
+        <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-xl border border-border bg-surface px-5 py-3 shadow-lg sm:flex-row sm:items-center sm:justify-between">
+          {isDirty ? (
+            <>
+              <div className="min-w-0 text-sm">
+                {saveMutation.error !== null ? (
+                  <p role="alert" className="font-medium text-red-700">
+                    {t(saveMutation.error.message)}
+                  </p>
+                ) : (
+                  <p className="font-medium text-gray-900">{t('You have unsaved changes')}</p>
+                )}
+              </div>
+              <div className="flex shrink-0 gap-3 max-sm:*:flex-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={discard}
+                  disabled={saveMutation.isPending}
+                >
+                  {t('Discard')}
+                </Button>
+                <Button
+                  type="submit"
+                  isLoading={saveMutation.isPending}
+                  loadingText={t('Saving')}
+                  disabled={nameError !== undefined}
+                >
+                  {t('Save Changes')}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p role="status" className="flex min-h-10 items-center gap-2 text-sm font-medium text-gray-900">
+              <CheckCircleIcon className="h-5 w-5 text-green-700" aria-hidden="true" />
+              {t('Settings saved successfully')}
+            </p>
+          )}
+        </div>
+      )}
+    </form>
   );
 }
 

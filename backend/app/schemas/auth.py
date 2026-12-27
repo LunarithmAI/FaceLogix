@@ -36,7 +36,7 @@ class LoginResponse(BaseModel):
 
     access_token: str
     refresh_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105 - OAuth scheme name
     user_id: UUID
     org_id: UUID
     role: str
@@ -53,7 +53,7 @@ class RefreshResponse(BaseModel):
     """Token refresh response."""
 
     access_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105 - OAuth scheme name
 
 
 class LogoutRequest(BaseModel):
@@ -73,7 +73,7 @@ class DeviceLoginResponse(BaseModel):
     """Device authentication response."""
 
     device_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105 - OAuth scheme name
     device_id: UUID
     org_id: UUID
     device_name: str

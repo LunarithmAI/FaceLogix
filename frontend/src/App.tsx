@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Loading } from '@/components/ui/Loading';
@@ -21,7 +22,7 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((module) => 
 const ProfilePage = lazy(() => import('@/pages/ProfilePage').then((module) => ({ default: module.ProfilePage })));
 
 function LoadingPage() {
-  return <Loading size="lg" text={t('Loading page...')} />;
+  return <Loading className="py-24" text={t('Loading page...')} />;
 }
 
 function HomeRedirect() {
@@ -71,6 +72,8 @@ function AdminRoute({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  // Subscribing at the root re-renders every translated screen when the language changes.
+  useTranslation();
   return (
     <Routes>
       <Route path="/" element={<HomeRedirect />} />
